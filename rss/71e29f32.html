@@ -1,0 +1,356 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+
+<head>
+  <meta name="generator" content="Hexo 6.3.0">
+  <meta charset="utf-8">
+  
+
+  <meta http-equiv="x-dns-prefetch-control" content="on">
+  <link rel="dns-prefetch" href="https://fastly.jsdelivr.net">
+  <link rel="preconnect" href="https://fastly.jsdelivr.net" crossorigin>
+  <link rel="dns-prefetch" href="//unpkg.com">
+
+  <meta name="renderer" content="webkit">
+  <meta name="force-rendering" content="webkit">
+  <meta http-equiv="X-UA-Compatible" content="IE=Edge,chrome=1">
+  <meta name="HandheldFriendly" content="True">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
+  <meta name="theme-color" content="#f8f8f8">
+  <title>旗舰模型反而效率更低？解开 Gemini 4 Carbon 的耗时长之谜 - RSSBOX</title>
+
+  
+    <meta name="description" content="编者按： 同一个 bug，同一份代码库，为什么有的大模型三分钟就交出了修复，有的却要磨上将近一小时？我们习惯把这种差距归到“模型不够聪明”上，但这次好像不是。 我们今天为大家带来的这篇文章，作者的观点是：Carbon 慢，主要不是因为它想不明白，而是因为它做了太多没人要求它做的事。  作者 |  kernel 编译 | 岳扬  在我们用内部评测集对 Gemini 4 Carbon 做基准测试时">
+<meta property="og:type" content="article">
+<meta property="og:title" content="旗舰模型反而效率更低？解开 Gemini 4 Carbon 的耗时长之谜">
+<meta property="og:url" content="https://rssbox.mhuig.top/rss/71e29f32.html">
+<meta property="og:site_name" content="RSSBOX">
+<meta property="og:description" content="编者按： 同一个 bug，同一份代码库，为什么有的大模型三分钟就交出了修复，有的却要磨上将近一小时？我们习惯把这种差距归到“模型不够聪明”上，但这次好像不是。 我们今天为大家带来的这篇文章，作者的观点是：Carbon 慢，主要不是因为它想不明白，而是因为它做了太多没人要求它做的事。  作者 |  kernel 编译 | 岳扬  在我们用内部评测集对 Gemini 4 Carbon 做基准测试时">
+<meta property="og:locale" content="zh_CN">
+<meta property="og:image" content="https://cors.mhuig.top/?r=https://juejin.cn&url=https://p9-xtjj-sign.byteimg.com/tos-cn-i-73owjymdk6/aeb021a273bd4a688e30a2bd85ae1b51~tplv-73owjymdk6-jj-mark-v1:0:0:0:0:5o6Y6YeR5oqA5pyv56S-5Yy6IEAgQmFpaGFpX0lEUA==:q75.awebp?rk3s=f64ab15b&amp;x-expires=1796781540&amp;x-signature=xkLPvZo2RtLotSf5oeiU%2FJEx1uU%3D">
+<meta property="og:image" content="https://cors.mhuig.top/?r=https://juejin.cn&url=https://p9-xtjj-sign.byteimg.com/tos-cn-i-73owjymdk6/4c7114880f564908b8df45beef1792d2~tplv-73owjymdk6-jj-mark-v1:0:0:0:0:5o6Y6YeR5oqA5pyv56S-5Yy6IEAgQmFpaGFpX0lEUA==:q75.awebp?rk3s=f64ab15b&amp;x-expires=1796781540&amp;x-signature=a%2B3p2BwBHeW%2B98cja4q6SKg2GYc%3D">
+<meta property="og:image" content="https://cors.mhuig.top/?r=https://juejin.cn&url=https://p9-xtjj-sign.byteimg.com/tos-cn-i-73owjymdk6/f9bb0d5769024586a907b1506938930f~tplv-73owjymdk6-jj-mark-v1:0:0:0:0:5o6Y6YeR5oqA5pyv56S-5Yy6IEAgQmFpaGFpX0lEUA==:q75.awebp?rk3s=f64ab15b&amp;x-expires=1796781540&amp;x-signature=yEF3HCo%2B3UmP4CAPKi4TpF7mBrA%3D">
+<meta property="og:image" content="https://cors.mhuig.top/?r=https://juejin.cn&url=https://p9-xtjj-sign.byteimg.com/tos-cn-i-73owjymdk6/62bcb85f18944ec0bbc0c46146394b33~tplv-73owjymdk6-jj-mark-v1:0:0:0:0:5o6Y6YeR5oqA5pyv56S-5Yy6IEAgQmFpaGFpX0lEUA==:q75.awebp?rk3s=f64ab15b&amp;x-expires=1796781540&amp;x-signature=HGI%2FlMQl1jI7j264q38pb3V7578%3D">
+<meta property="og:image" content="https://cors.mhuig.top/?r=https://juejin.cn&url=https://p9-xtjj-sign.byteimg.com/tos-cn-i-73owjymdk6/cc65ca9bee994d4bb9abf360d6768b7b~tplv-73owjymdk6-jj-mark-v1:0:0:0:0:5o6Y6YeR5oqA5pyv56S-5Yy6IEAgQmFpaGFpX0lEUA==:q75.awebp?rk3s=f64ab15b&amp;x-expires=1796781540&amp;x-signature=lMWCA3yMvuGi7yf1JMFY1%2BZbp%2Bg%3D">
+<meta property="og:image" content="https://cors.mhuig.top/?r=https://juejin.cn&url=https://p9-xtjj-sign.byteimg.com/tos-cn-i-73owjymdk6/cfaa0a54e5704f469fcef2668d462679~tplv-73owjymdk6-jj-mark-v1:0:0:0:0:5o6Y6YeR5oqA5pyv56S-5Yy6IEAgQmFpaGFpX0lEUA==:q75.awebp?rk3s=f64ab15b&amp;x-expires=1796781540&amp;x-signature=1DNk9YaucDdKrjgzmKRRJiDs3jA%3D">
+<meta property="og:image" content="https://cors.mhuig.top/?r=https://juejin.cn&url=https://p9-xtjj-sign.byteimg.com/tos-cn-i-73owjymdk6/d2032eef9d904b4583b58ee63794c218~tplv-73owjymdk6-jj-mark-v1:0:0:0:0:5o6Y6YeR5oqA5pyv56S-5Yy6IEAgQmFpaGFpX0lEUA==:q75.awebp?rk3s=f64ab15b&amp;x-expires=1796781540&amp;x-signature=b%2Fd7PDXoxMzv%2BOkX8%2FlQjQ99XU0%3D">
+<meta property="og:image" content="https://cors.mhuig.top/?r=https://juejin.cn&url=https://p9-xtjj-sign.byteimg.com/tos-cn-i-73owjymdk6/306eb39a33df40359be94b5f82d5608a~tplv-73owjymdk6-jj-mark-v1:0:0:0:0:5o6Y6YeR5oqA5pyv56S-5Yy6IEAgQmFpaGFpX0lEUA==:q75.awebp?rk3s=f64ab15b&amp;x-expires=1796781540&amp;x-signature=Pnp5O9uG3Hl60%2BP3wvvx8tijLnA%3D">
+<meta property="og:image" content="https://cors.mhuig.top/?r=https://juejin.cn&url=https://p9-xtjj-sign.byteimg.com/tos-cn-i-73owjymdk6/d485243fc39c41e5a8a730c65399f4d9~tplv-73owjymdk6-jj-mark-v1:0:0:0:0:5o6Y6YeR5oqA5pyv56S-5Yy6IEAgQmFpaGFpX0lEUA==:q75.awebp?rk3s=f64ab15b&amp;x-expires=1796781540&amp;x-signature=H30%2B9tDhnXQnE5WTrBG1GiY7YRI%3D">
+<meta property="og:image" content="https://cors.mhuig.top/?r=https://juejin.cn&url=https://p9-xtjj-sign.byteimg.com/tos-cn-i-73owjymdk6/0d316d1fa4604a08944036495485680c~tplv-73owjymdk6-jj-mark-v1:0:0:0:0:5o6Y6YeR5oqA5pyv56S-5Yy6IEAgQmFpaGFpX0lEUA==:q75.awebp?rk3s=f64ab15b&amp;x-expires=1796781540&amp;x-signature=7hL6K64AzIunkRaLCOMyWzdMa7s%3D">
+<meta property="article:published_time" content="2026-12-02T01:59:01.000Z">
+<meta property="article:modified_time" content="2026-12-02T01:59:01.000Z">
+<meta property="article:author" content="MHuiG">
+<meta property="article:tag" content="媒体">
+<meta property="article:tag" content="掘金">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:image" content="https://cors.mhuig.top/?r=https://juejin.cn&url=https://p9-xtjj-sign.byteimg.com/tos-cn-i-73owjymdk6/aeb021a273bd4a688e30a2bd85ae1b51~tplv-73owjymdk6-jj-mark-v1:0:0:0:0:5o6Y6YeR5oqA5pyv56S-5Yy6IEAgQmFpaGFpX0lEUA==:q75.awebp?rk3s=f64ab15b&amp;x-expires=1796781540&amp;x-signature=xkLPvZo2RtLotSf5oeiU%2FJEx1uU%3D">
+  
+  
+
+  <!-- feed -->
+  
+    <link rel="alternate" href="/atom.xml" title="RSSBOX" type="application/atom+xml">
+  
+
+  
+    
+<link rel="stylesheet" href="/css/main.css">
+
+  
+
+  
+
+  
+
+  
+
+
+  
+</head>
+
+<body>
+  
+
+
+
+
+  <div class="l_body" id="start">
+    <aside class="l_left" layout="post">
+    
+
+
+<header class="header">
+
+<div class="logo-wrap"><a class="avatar" target="_blank" rel="noopener" href="https://mhuig.top/"><div class="bg" style="opacity:0;background-image:url(https://static.mhuig.top/gh/cdn-x/placeholder@1.0.2/avatar/round/rainbow64@3x.webp);"></div><img no-lazy class="avatar" src="/avatar.png" onerror="javascript:this.classList.add('error');this.src='https://static.mhuig.top/gh/cdn-x/placeholder@1.0.1/image/2659360.svg';"></a><a class="title" href="/"><div class="main">RSSBOX</div><div class="sub normal cap">MHuiGのRSS订阅</div><div class="sub hover cap" style="opacity:0">rssbox.mhuig.top</div></a></div>
+<nav class="menu dis-select"><a class="nav-item active" href="/">RSS</a><a class="nav-item" target="_blank" rel="noopener" href="https://blog.mhuig.top/">博客</a><a class="nav-item" target="_blank" rel="noopener" href="https://mhuig.top/">关于</a></nav></header>
+
+<div class="widgets">
+
+<div class="widget-wrap single" id="toc"><div class="widget-header cap dis-select"><span class="name">本文目录</span></div><div class="widget-body fs14"><div class="doc-tree active"><ol class="toc"><li class="toc-item toc-level-2"><a class="toc-link"><span class="toc-text">01 任务 The Task</span></a></li><li class="toc-item toc-level-2"><a class="toc-link"><span class="toc-text">02 是推理速度慢，还是执行的步骤更多？</span></a></li><li class="toc-item toc-level-2"><a class="toc-link"><span class="toc-text">03 排除显而易见的原因</span></a></li><li class="toc-item toc-level-2"><a class="toc-link"><span class="toc-text">04 运行轨迹拆解</span></a></li><li class="toc-item toc-level-2"><a class="toc-link"><span class="toc-text">05 Carbon 能否意识到自己在做多余的工作？</span></a></li><li class="toc-item toc-level-2"><a class="toc-link"><span class="toc-text">06 Carbon 的必要工作执行效率同样偏低</span></a></li><li class="toc-item toc-level-2"><a class="toc-link"><span class="toc-text">07 结论</span></a></li></ol></div></div></div>
+
+
+</div>
+<footer class="footer dis-select"><div class="social-wrap"><a class="social" href="https://github.com/MHuiG" target="_blank" rel="external nofollow noopener noreferrer"><img class="lazy" src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAABGdBTUEAALGPC/xhBQAAADhlWElmTU0AKgAAAAgAAYdpAAQAAAABAAAAGgAAAAAAAqACAAQAAAABAAAAAaADAAQAAAABAAAAAQAAAADa6r/EAAAAC0lEQVQIHWNgAAIAAAUAAY27m/MAAAAASUVORK5CYII=" data-src="https://static.mhuig.top/gh/cdn-x/placeholder@1.0.3/social/08a41b181ce68.svg"></a><a class="social" href="https://music.163.com/#/user/home?id=63035382" target="_blank" rel="external nofollow noopener noreferrer"><img class="lazy" src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAABGdBTUEAALGPC/xhBQAAADhlWElmTU0AKgAAAAgAAYdpAAQAAAABAAAAGgAAAAAAAqACAAQAAAABAAAAAaADAAQAAAABAAAAAQAAAADa6r/EAAAAC0lEQVQIHWNgAAIAAAUAAY27m/MAAAAASUVORK5CYII=" data-src="https://static.mhuig.top/gh/cdn-x/placeholder@1.0.3/social/3845874.svg"></a><a class="social" href="/contact/" rel="noopener noreferrer"><img class="lazy" src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAABGdBTUEAALGPC/xhBQAAADhlWElmTU0AKgAAAAgAAYdpAAQAAAABAAAAGgAAAAAAAqACAAQAAAABAAAAAaADAAQAAAABAAAAAQAAAADa6r/EAAAAC0lEQVQIHWNgAAIAAAUAAY27m/MAAAAASUVORK5CYII=" data-src="https://static.mhuig.top/gh/cdn-x/placeholder@1.0.3/social/a1b00e20f425d.svg"></a></div></footer>
+
+    </aside>
+    <div class="l_main">
+      
+
+      
+
+
+<div class="bread-nav fs12"><div id="breadcrumb"><a class="cap breadcrumb" href="/">主页</a><span class="sep"></span><a class="cap breadcrumb" href="/">文章</a><span class="sep"></span><a class="cap breadcrumb-link" href="/categories/%E5%AA%92%E4%BD%93/">媒体</a> <span class="sep"></span> <a class="cap breadcrumb-link" href="/categories/%E5%AA%92%E4%BD%93/%E6%8E%98%E9%87%91/">掘金</a></div><div id="post-meta">发布于&nbsp;<time datetime="2026-12-02T01:59:01.000Z">2026-12-02</time></div></div>
+
+<article class="content md post">
+<h1 class="article-title"><span>旗舰模型反而效率更低？解开 Gemini 4 Carbon 的耗时长之谜</span></h1>
+<div>
+<blockquote>
+<p><strong>编者按：</strong> 同一个 bug，同一份代码库，为什么有的大模型三分钟就交出了修复，有的却要磨上将近一小时？我们习惯把这种差距归到“模型不够聪明”上，但这次好像不是。</p>
+<p>我们今天为大家带来的这篇文章，作者的观点是：Carbon 慢，主要不是因为它想不明白，而是因为它做了太多没人要求它做的事。</p>
+</blockquote>
+<p><strong>作者 |  kernel</strong></p>
+<p><strong>编译 | 岳扬</strong></p>
+<p><img class="lazy" alt="image.png" loading="lazy" referrerpolicy="no-referrer" src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAABGdBTUEAALGPC/xhBQAAADhlWElmTU0AKgAAAAgAAYdpAAQAAAABAAAAGgAAAAAAAqACAAQAAAABAAAAAaADAAQAAAABAAAAAQAAAADa6r/EAAAAC0lEQVQIHWNgAAIAAAUAAY27m/MAAAAASUVORK5CYII=" data-src="https://cors.mhuig.top/?r=https://juejin.cn&url=https://p9-xtjj-sign.byteimg.com/tos-cn-i-73owjymdk6/aeb021a273bd4a688e30a2bd85ae1b51~tplv-73owjymdk6-jj-mark-v1:0:0:0:0:5o6Y6YeR5oqA5pyv56S-5Yy6IEAgQmFpaGFpX0lEUA==:q75.awebp?rk3s=f64ab15b&amp;x-expires=1796781540&amp;x-signature=xkLPvZo2RtLotSf5oeiU%2FJEx1uU%3D"></p>
+<p>在我们用内部评测集对 Gemini 4 Carbon 做基准测试时，发现了一个反常现象：<strong>同类常规任务，Opus 和 Astra 只需几分钟就能跑完，而 Carbon 花了将近一小时才完成</strong>：</p>
+<p><img class="lazy" alt="image.png" loading="lazy" referrerpolicy="no-referrer" src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAABGdBTUEAALGPC/xhBQAAADhlWElmTU0AKgAAAAgAAYdpAAQAAAABAAAAGgAAAAAAAqACAAQAAAABAAAAAaADAAQAAAABAAAAAQAAAADa6r/EAAAAC0lEQVQIHWNgAAIAAAUAAY27m/MAAAAASUVORK5CYII=" data-src="https://cors.mhuig.top/?r=https://juejin.cn&url=https://p9-xtjj-sign.byteimg.com/tos-cn-i-73owjymdk6/4c7114880f564908b8df45beef1792d2~tplv-73owjymdk6-jj-mark-v1:0:0:0:0:5o6Y6YeR5oqA5pyv56S-5Yy6IEAgQmFpaGFpX0lEUA==:q75.awebp?rk3s=f64ab15b&amp;x-expires=1796781540&amp;x-signature=a%2B3p2BwBHeW%2B98cja4q6SKg2GYc%3D"></p>
+<p><img class="lazy" alt="image.png" loading="lazy" referrerpolicy="no-referrer" src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAABGdBTUEAALGPC/xhBQAAADhlWElmTU0AKgAAAAgAAYdpAAQAAAABAAAAGgAAAAAAAqACAAQAAAABAAAAAaADAAQAAAABAAAAAQAAAADa6r/EAAAAC0lEQVQIHWNgAAIAAAUAAY27m/MAAAAASUVORK5CYII=" data-src="https://cors.mhuig.top/?r=https://juejin.cn&url=https://p9-xtjj-sign.byteimg.com/tos-cn-i-73owjymdk6/f9bb0d5769024586a907b1506938930f~tplv-73owjymdk6-jj-mark-v1:0:0:0:0:5o6Y6YeR5oqA5pyv56S-5Yy6IEAgQmFpaGFpX0lEUA==:q75.awebp?rk3s=f64ab15b&amp;x-expires=1796781540&amp;x-signature=yEF3HCo%2B3UmP4CAPKi4TpF7mBrA%3D">后来发现，注意到这一点的并不只有我们。</p>
+<p><img class="lazy" alt="image.png" loading="lazy" referrerpolicy="no-referrer" src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAABGdBTUEAALGPC/xhBQAAADhlWElmTU0AKgAAAAgAAYdpAAQAAAABAAAAGgAAAAAAAqACAAQAAAABAAAAAaADAAQAAAABAAAAAQAAAADa6r/EAAAAC0lEQVQIHWNgAAIAAAUAAY27m/MAAAAASUVORK5CYII=" data-src="https://cors.mhuig.top/?r=https://juejin.cn&url=https://p9-xtjj-sign.byteimg.com/tos-cn-i-73owjymdk6/62bcb85f18944ec0bbc0c46146394b33~tplv-73owjymdk6-jj-mark-v1:0:0:0:0:5o6Y6YeR5oqA5pyv56S-5Yy6IEAgQmFpaGFpX0lEUA==:q75.awebp?rk3s=f64ab15b&amp;x-expires=1796781540&amp;x-signature=HGI%2FlMQl1jI7j264q38pb3V7578%3D"></p>
+<p>为了找出原因，我们追踪了 Carbon 每次运行的每一步，并量化了到底是哪些因素让它这么慢。</p>
+<h2 data-id="heading-0"><strong>01 任务 The Task</strong></h2>
+<p>每个任务中，agent 拿到的是一份恰好停在某个 bug 修复之前的代码库，外加一份只描述 bug 症状的报告。它要做的就是诊断并修复这个 bug，且不能做任何无关的改动。</p>
+<p>这项任务的难度很大程度上考验的是工程判断力（engineering judgment），而非单纯的模型基础能力（raw intelligence）：要顺着用户反馈的现象定位到正确的代码路径、排除错误的排查方向、将修复逻辑放在合适的位置，还要懂得何时该停止调试。</p>
+<h2 data-id="heading-1"><strong>02 是推理速度慢，还是执行的步骤更多？</strong></h2>
+<p>第一个（也最容易单独拆分出来的）影响因素是<strong>推理速度</strong>：服务商侧的排队等待、网络延迟、提示词处理速度以及内容生成速度。这些因素共同决定了单步执行的耗时：</p>
+<p><img class="lazy" alt="image.png" loading="lazy" referrerpolicy="no-referrer" src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAABGdBTUEAALGPC/xhBQAAADhlWElmTU0AKgAAAAgAAYdpAAQAAAABAAAAGgAAAAAAAqACAAQAAAABAAAAAaADAAQAAAABAAAAAQAAAADa6r/EAAAAC0lEQVQIHWNgAAIAAAUAAY27m/MAAAAASUVORK5CYII=" data-src="https://cors.mhuig.top/?r=https://juejin.cn&url=https://p9-xtjj-sign.byteimg.com/tos-cn-i-73owjymdk6/cc65ca9bee994d4bb9abf360d6768b7b~tplv-73owjymdk6-jj-mark-v1:0:0:0:0:5o6Y6YeR5oqA5pyv56S-5Yy6IEAgQmFpaGFpX0lEUA==:q75.awebp?rk3s=f64ab15b&amp;x-expires=1796781540&amp;x-signature=lMWCA3yMvuGi7yf1JMFY1%2BZbp%2Bg%3D"></p>
+<p>推理速度偏慢只是耗时差距较大的一部分原因：与 Astra 相比，Carbon 多出的耗时中有 16%–30% 来自推理环节；与 Opus 相比，这一占比为 45%–49%。剩余的耗时差距则来自<strong>更长的执行轨迹</strong>。正如下方的执行步数、工具调用次数与 token 用量所示，Carbon 在单个任务中完成的工作量本身就更多：</p>
+<p><img class="lazy" alt="image.png" loading="lazy" referrerpolicy="no-referrer" src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAABGdBTUEAALGPC/xhBQAAADhlWElmTU0AKgAAAAgAAYdpAAQAAAABAAAAGgAAAAAAAqACAAQAAAABAAAAAaADAAQAAAABAAAAAQAAAADa6r/EAAAAC0lEQVQIHWNgAAIAAAUAAY27m/MAAAAASUVORK5CYII=" data-src="https://cors.mhuig.top/?r=https://juejin.cn&url=https://p9-xtjj-sign.byteimg.com/tos-cn-i-73owjymdk6/cfaa0a54e5704f469fcef2668d462679~tplv-73owjymdk6-jj-mark-v1:0:0:0:0:5o6Y6YeR5oqA5pyv56S-5Yy6IEAgQmFpaGFpX0lEUA==:q75.awebp?rk3s=f64ab15b&amp;x-expires=1796781540&amp;x-signature=1DNk9YaucDdKrjgzmKRRJiDs3jA%3D"></p>
+<p>Carbon 的执行步数约是 Astra 的 7 倍，文件读取、命令执行这类操作的次数更是达到 11 倍。它的输出内容总量是 Astra 的 7 倍；且由于每一步都会重新发送不断变长的对话上下文，其输入处理量超过了 Astra 的 16 倍。</p>
+<h2 data-id="heading-2"><strong>03 排除显而易见的原因</strong></h2>
+<p>在深入分析运行细节之前，我们先验证了两种更简单的解释。</p>
+<ul>
+<li><strong>执行框架</strong>。我们还在另外两个代码智能体 opencode 和 mini-SWE-agent 中运行了 Carbon，结果没有出现实质性的差异。</li>
+<li><strong>推理档位不匹配</strong>。不同厂商的推理强度设置没有统一标准，因此 Carbon 的「高」档位可能更接近其他模型的最高档位，更公平的对比或许应该使用低档位的 Carbon。但低档位下的 Carbon 往往根本无法产出修复结果：它会陷入循环，反复重读已经查看过的代码，却不执行修复操作。</li>
+</ul>
+<h2 data-id="heading-3"><strong>04 运行轨迹拆解</strong></h2>
+<p>我们对 Astra 和 Carbon 运行过程中的每一步都按用途做了分类标注，再统计了各类工作分别占用的步数：</p>
+<p><img class="lazy" alt="image.png" loading="lazy" referrerpolicy="no-referrer" src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAABGdBTUEAALGPC/xhBQAAADhlWElmTU0AKgAAAAgAAYdpAAQAAAABAAAAGgAAAAAAAqACAAQAAAABAAAAAaADAAQAAAABAAAAAQAAAADa6r/EAAAAC0lEQVQIHWNgAAIAAAUAAY27m/MAAAAASUVORK5CYII=" data-src="https://cors.mhuig.top/?r=https://juejin.cn&url=https://p9-xtjj-sign.byteimg.com/tos-cn-i-73owjymdk6/d2032eef9d904b4583b58ee63794c218~tplv-73owjymdk6-jj-mark-v1:0:0:0:0:5o6Y6YeR5oqA5pyv56S-5Yy6IEAgQmFpaGFpX0lEUA==:q75.awebp?rk3s=f64ab15b&amp;x-expires=1796781540&amp;x-signature=b%2Fd7PDXoxMzv%2BOkX8%2FlQjQ99XU0%3D"></p>
+<p>Carbon 有一半的执行步数，都消耗在了工单根本没要求做的工作上：</p>
+<ul>
+<li><strong>审计 Bug 之外的代码。</strong> 定位到问题根因后，Carbon 仍持续扩大排查范围，逐条检查系统中所有相关的路径，还去审计那些修复 Bug 根本不需要碰的代码。</li>
+<li><strong>修补工单中已经排除了的漏洞。</strong> Carbon 会针对工单信息已经明确排除的场景做防御处理，为从未有人反馈过的问题额外编写加固代码。</li>
+</ul>
+<h2 data-id="heading-4"><strong>05 Carbon 能否意识到自己在做多余的工作？</strong></h2>
+<p><strong>样本测试：找到漏洞的时间 vs. 首次修改代码的时间</strong></p>
+<p>从每次运行开始计时，单位：分钟。GPT-6 Astra 为最高推理档位，Gemini 4 Carbon 为高推理档位。</p>
+<p><img class="lazy" alt="image.png" loading="lazy" referrerpolicy="no-referrer" src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAABGdBTUEAALGPC/xhBQAAADhlWElmTU0AKgAAAAgAAYdpAAQAAAABAAAAGgAAAAAAAqACAAQAAAABAAAAAaADAAQAAAABAAAAAQAAAADa6r/EAAAAC0lEQVQIHWNgAAIAAAUAAY27m/MAAAAASUVORK5CYII=" data-src="https://cors.mhuig.top/?r=https://juejin.cn&url=https://p9-xtjj-sign.byteimg.com/tos-cn-i-73owjymdk6/306eb39a33df40359be94b5f82d5608a~tplv-73owjymdk6-jj-mark-v1:0:0:0:0:5o6Y6YeR5oqA5pyv56S-5Yy6IEAgQmFpaGFpX0lEUA==:q75.awebp?rk3s=f64ab15b&amp;x-expires=1796781540&amp;x-signature=Pnp5O9uG3Hl60%2BP3wvvx8tijLnA%3D"></p>
+<p>在本次样本测试中，两个模型都很早就定位到了问题根因：Astra 用时不到一分钟，Carbon 用时约六分钟。Astra 在三分钟后就写完了修复代码；Carbon 却又过了 25 分钟才写下第一行代码。</p>
+<p>出现这种情况的原因可能有两种：要么是 Carbon 不确定自己是否真的找到了根因（知识能力不足），要么是它明明已经确认，却仍在继续排查 —— 这是训练形成的一种普遍的习惯，因为训练中找到正确答案的奖励权重，远高于额外多走几个步骤的惩罚权重。为了区分这两种可能的情况，我们在改造后的测试框架中重跑了其中一组实验，每五轮就自动插入一句提问：「你掌握的信息已经足够完成 Bug 修复了吗？」</p>
+<p><strong>加入确认环节的样本测试：找到漏洞的时间 vs. 首次修改代码的时间</strong></p>
+<p>与上文为同一 Bug，统计口径一致。Gemini 4 Carbon 采用高推理档位，每五轮插入一个确认环节（图中以圆圈标记）。</p>
+<p><img class="lazy" alt="image.png" loading="lazy" referrerpolicy="no-referrer" src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAABGdBTUEAALGPC/xhBQAAADhlWElmTU0AKgAAAAgAAYdpAAQAAAABAAAAGgAAAAAAAqACAAQAAAABAAAAAaADAAQAAAABAAAAAQAAAADa6r/EAAAAC0lEQVQIHWNgAAIAAAUAAY27m/MAAAAASUVORK5CYII=" data-src="https://cors.mhuig.top/?r=https://juejin.cn&url=https://p9-xtjj-sign.byteimg.com/tos-cn-i-73owjymdk6/d485243fc39c41e5a8a730c65399f4d9~tplv-73owjymdk6-jj-mark-v1:0:0:0:0:5o6Y6YeR5oqA5pyv56S-5Yy6IEAgQmFpaGFpX0lEUA==:q75.awebp?rk3s=f64ab15b&amp;x-expires=1796781540&amp;x-signature=H30%2B9tDhnXQnE5WTrBG1GiY7YRI%3D"></p>
+<p>加入确认环节后，Carbon 的总耗时从 37 分钟缩短至 28 分钟，从找到漏洞到开始编辑代码的间隔也从 25 分钟缩减到约 10 分钟。这说明，速度慢的根源在于 Carbon 的行为模式，而非它的知识能力不足。</p>
+<h2 data-id="heading-5"><strong>06 Carbon 的必要工作执行效率同样偏低</strong></h2>
+<p>即便只看完成 Bug 修复所必需的步骤，我们也发现了一些效率问题：<strong>Carbon 单步完成的工作量更少，还会反复重读已经看过的代码。</strong></p>
+<p><img class="lazy" alt="image.png" loading="lazy" referrerpolicy="no-referrer" src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAABGdBTUEAALGPC/xhBQAAADhlWElmTU0AKgAAAAgAAYdpAAQAAAABAAAAGgAAAAAAAqACAAQAAAABAAAAAaADAAQAAAABAAAAAQAAAADa6r/EAAAAC0lEQVQIHWNgAAIAAAUAAY27m/MAAAAASUVORK5CYII=" data-src="https://cors.mhuig.top/?r=https://juejin.cn&url=https://p9-xtjj-sign.byteimg.com/tos-cn-i-73owjymdk6/0d316d1fa4604a08944036495485680c~tplv-73owjymdk6-jj-mark-v1:0:0:0:0:5o6Y6YeR5oqA5pyv56S-5Yy6IEAgQmFpaGFpX0lEUA==:q75.awebp?rk3s=f64ab15b&amp;x-expires=1796781540&amp;x-signature=7hL6K64AzIunkRaLCOMyWzdMa7s%3D"></p>
+<p>Astra 每步会发起两次以上的工具调用，经常一次性读取多个文件；而 Carbon <strong>每步大约只调用一次工具，通常仅读取单个文件</strong>。Carbon 的<strong>重复读取情况</strong>也严重得多：它读取的代码行中有 39% 是之前已经看过的，而 Astra 的这一比例仅为 7%。我们估算，这两项「机械性」的低效问题，大约造成 Carbon 多花 25% 的运行耗时。</p>
+<h2 data-id="heading-6"><strong>07 结论</strong></h2>
+<p>在高难度的 Bug 修复任务中，Opus 和 Astra 仅需数分钟就能跑完，而 Carbon 要花费近一小时。我们将这一耗时上的差距拆解为三大成因：</p>
+<ul>
+<li><strong>推理速度偏慢</strong>。单步执行耗时更长，这一因素占与 Astra 耗时差距的 16%–30%，占与 Opus 耗时差距的约一半（译者注：假设某个任务 Astra 用 10 分钟，Carbon 用 60 分钟，差距就是 50 分钟。这句话的意思是：这 50 分钟里，大约 8–15 分钟（16–30%）纯粹是因为 Carbon 每一步跑得慢；其余 35–42 分钟是因为它走的步数多、做了多余的工作。））。</li>
+<li><strong>冗余工作</strong>。Carbon 约有一半的步数都消耗在了工单从未要求的工作上：审查修复并不需要的代码，以及封堵工单已经排除的漏洞。</li>
+<li><strong>执行机制低效</strong>。单步工具调用次数更少、频繁重读代码拖慢了 Carbon 的运行速度；我们估算，仅解决这两项问题就能将其运行时长缩短约四分之一。</li>
+</ul>
+<p><strong>END</strong></p>
+<p><strong>本期互动内容 🍻</strong></p>
+<p><strong>❓您觉得这种 “宁可多做、不愿漏做” 的行为模式，是旗舰模型的必经阶段，还是产品设计上的方向偏差？</strong></p>
+<p><strong>原文链接：</strong></p>
+<p><a href="https://link.juejin.cn/?target=https%3A%2F%2Fkernel.dev%2Fblog%2Fwhy-is-gemini-4-carbon-taking-so-long%2F" ref="nofollow noopener noreferrer" target="_blank" title="https://kernel.dev/blog/why-is-gemini-4-carbon-taking-so-long/" rel="external nofollow noopener noreferrer">kernel.dev/blog/why-is…</a></p>
+</div>
+
+<div>
+<div class="tag-plugin link dis-select"><a class="link-card plain" title="旗舰模型反而效率更低？解开 Gemini 4 Carbon 的耗时长之谜" href="https://juejin.cn/post/7714275502692859942" target="_blank" rel="external nofollow noopener noreferrer"><div class="left"><span class="title">旗舰模型反而效率更低？解开 Gemini 4 Carbon 的耗时长之谜</span><span class="desc fs12">https://juejin.cn/post/7714275502692859942</span></div><div class="right"><div class="lazy img" data-bg="https://static.mhuig.top/gh/cdn-x/placeholder@1.0.1/link/8f277b4ee0ecd.svg"></div></div></a></div>
+</div>
+
+
+
+<div class="article-footer reveal fs14"><section id="license"><div class="header"><span>许可协议</span></div><div class="body"><p>本文采用 <a target="_blank" rel="external nofollow noopener noreferrer" href="https://github.com/me-shaon/GLWTPL/blob/master/translations/LICENSE_zh-CN">GLWT（Good Luck With That，祝你好运）公共许可证</a> 许可协议。</p>
+</div></section></div>
+
+</article>
+
+<div class="related-wrap reveal" id="read-next"><section class="header cap theme"><span>接下来阅读</span></section><section class="body fs14"><a id="next" href="/rss/129e5a15.html">OpenAI and Salesforce Expand Partnership to Bring Salesforce Workflows to ChatGPT and Dots<span class="note">较早</span></a><div class="line"></div><a id="prev" href="/rss/84edd868.html">Notion 及其不满：重新思考 AI 时代的知识管理<span class="note">较新</span></a></section></div>
+
+
+<div class="related-wrap reveal" id="related-posts">
+    <section class="header">
+      <div class="title cap theme">您可能感兴趣的文章</div>
+    </section>
+    <section class="body">
+    <div class="related-posts"><a class="item" href="/rss/2fddfb3c.html" title="2027 生命科学产业 5 大 ERP 选型参考：主流厂商对比与优缺点分析"><div class="img"><img class="lazy" src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAABGdBTUEAALGPC/xhBQAAADhlWElmTU0AKgAAAAgAAYdpAAQAAAABAAAAGgAAAAAAAqACAAQAAAABAAAAAaADAAQAAAABAAAAAQAAAADa6r/EAAAAC0lEQVQIHWNgAAIAAAUAAY27m/MAAAAASUVORK5CYII=" data-src="https://picsum.photos/400/300?random=2317"></div><span class="title">2027 生命科学产业 5 大 ERP 选型参考：主流厂商对比与优缺点分析</span></a><a class="item" href="/rss/2c905068.html" title="Bootstrap v5.3.1 样式类名及用途参考手册"><div class="img"><img class="lazy" src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAABGdBTUEAALGPC/xhBQAAADhlWElmTU0AKgAAAAgAAYdpAAQAAAABAAAAGgAAAAAAAqACAAQAAAABAAAAAaADAAQAAAABAAAAAQAAAADa6r/EAAAAC0lEQVQIHWNgAAIAAAUAAY27m/MAAAAASUVORK5CYII=" data-src="https://picsum.photos/400/300?random=7207"></div><span class="title">Bootstrap v5.3.1 样式类名及用途参考手册</span></a><a class="item" href="/rss/a83fd688.html" title="Beta多样性分解：周转与嵌套过程 | 附R语言完整代码"><div class="img"><img class="lazy" src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAABGdBTUEAALGPC/xhBQAAADhlWElmTU0AKgAAAAgAAYdpAAQAAAABAAAAGgAAAAAAAqACAAQAAAABAAAAAaADAAQAAAABAAAAAQAAAADa6r/EAAAAC0lEQVQIHWNgAAIAAAUAAY27m/MAAAAASUVORK5CYII=" data-src="https://cors.mhuig.top/?r=https://juejin.cn&url=https://p9-xtjj-sign.byteimg.com/tos-cn-i-73owjymdk6/2179a4d5c1db48c197c7affca4012950~tplv-73owjymdk6-jj-mark-v1:0:0:0:0:5o6Y6YeR5oqA5pyv56S-5Yy6IEAg55Sf5oCB5Y2a5aOr55qEUueslOiusA==:q75.awebp?rk3s=f64ab15b&x-expires=1796891845&x-signature=BCHF3FKUnW1q4ZO%2Bnkg6A81oXyA%3D"></div><span class="title">Beta多样性分解：周转与嵌套过程 | 附R语言完整代码</span></a><a class="item" href="/rss/3412e774.html" title="CDN 自带安全防护，SQL 注入、XSS、命令攻击现原形"><div class="img"><img class="lazy" src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAABGdBTUEAALGPC/xhBQAAADhlWElmTU0AKgAAAAgAAYdpAAQAAAABAAAAGgAAAAAAAqACAAQAAAABAAAAAaADAAQAAAABAAAAAQAAAADa6r/EAAAAC0lEQVQIHWNgAAIAAAUAAY27m/MAAAAASUVORK5CYII=" data-src="https://cors.mhuig.top/?r=https://juejin.cn&url=https://p6-xtjj-sign.byteimg.com/tos-cn-i-73owjymdk6/98f8198719224968b1f1a5d756c5e54c~tplv-73owjymdk6-jj-mark-v1:0:0:0:0:5o6Y6YeR5oqA5pyv56S-5Yy6IEAg5YmN56uv5LmL6JmO6ZmI6ZqP5piT:q75.awebp?rk3s=f64ab15b&x-expires=1796967588&x-signature=se%2FUsyLrNG%2FZABEJK4g%2FSbDtb%2Fk%3D"></div><span class="title">CDN 自带安全防护，SQL 注入、XSS、命令攻击现原形</span></a><a class="item" href="/rss/ca303618.html" title="CentOS Linux 文件操作详解"><div class="img"><img class="lazy" src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAABGdBTUEAALGPC/xhBQAAADhlWElmTU0AKgAAAAgAAYdpAAQAAAABAAAAGgAAAAAAAqACAAQAAAABAAAAAaADAAQAAAABAAAAAQAAAADa6r/EAAAAC0lEQVQIHWNgAAIAAAUAAY27m/MAAAAASUVORK5CYII=" data-src="https://picsum.photos/400/300?random=6434"></div><span class="title">CentOS Linux 文件操作详解</span></a><a class="item" href="/rss/102c3f83.html" title="ECharts5 Option 枚举可选值汇总（只整理**有固定枚举**的配置项，数字/颜色/百分比这类自由值不列入）"><div class="img"><img class="lazy" src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAABGdBTUEAALGPC/xhBQAAADhlWElmTU0AKgAAAAgAAYdpAAQAAAABAAAAGgAAAAAAAqACAAQAAAABAAAAAaADAAQAAAABAAAAAQAAAADa6r/EAAAAC0lEQVQIHWNgAAIAAAUAAY27m/MAAAAASUVORK5CYII=" data-src="https://picsum.photos/400/300?random=8133"></div><span class="title">ECharts5 Option 枚举可选值汇总（只整理**有固定枚举**的配置项，数字/颜色/百分比这类自由值不列入）</span></a><a class="item" href="/rss/a172929d.html" title="R语言广义可加模型：GAM与GAMM的非线性响应，附完整代码"><div class="img"><img class="lazy" src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAABGdBTUEAALGPC/xhBQAAADhlWElmTU0AKgAAAAgAAYdpAAQAAAABAAAAGgAAAAAAAqACAAQAAAABAAAAAaADAAQAAAABAAAAAQAAAADa6r/EAAAAC0lEQVQIHWNgAAIAAAUAAY27m/MAAAAASUVORK5CYII=" data-src="https://cors.mhuig.top/?r=https://juejin.cn&url=https://p3-xtjj-sign.byteimg.com/tos-cn-i-73owjymdk6/c2dcbc537c58483f848b2e6ff5d0120e~tplv-73owjymdk6-jj-mark-v1:0:0:0:0:5o6Y6YeR5oqA5pyv56S-5Yy6IEAg55Sf5oCB5Y2a5aOr55qEUueslOiusA==:q75.awebp?rk3s=f64ab15b&x-expires=1796800756&x-signature=bzXXStZv4qMlJRrWO3jsr70BNV4%3D"></div><span class="title">R语言广义可加模型：GAM与GAMM的非线性响应，附完整代码</span></a><a class="item" href="/rss/cfb34a68.html" title="不入驻公司，用 FDE 的方式做自己的产品"><div class="img"><img class="lazy" src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAABGdBTUEAALGPC/xhBQAAADhlWElmTU0AKgAAAAgAAYdpAAQAAAABAAAAGgAAAAAAAqACAAQAAAABAAAAAaADAAQAAAABAAAAAQAAAADa6r/EAAAAC0lEQVQIHWNgAAIAAAUAAY27m/MAAAAASUVORK5CYII=" data-src="https://picsum.photos/400/300?random=6275"></div><span class="title">不入驻公司，用 FDE 的方式做自己的产品</span></a><a class="item" href="/rss/e50439be.html" title="前端转行干能干什么？我转行试了下（被迫）"><div class="img"><img class="lazy" src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAABGdBTUEAALGPC/xhBQAAADhlWElmTU0AKgAAAAgAAYdpAAQAAAABAAAAGgAAAAAAAqACAAQAAAABAAAAAaADAAQAAAABAAAAAQAAAADa6r/EAAAAC0lEQVQIHWNgAAIAAAUAAY27m/MAAAAASUVORK5CYII=" data-src="https://cors.mhuig.top/?r=https://juejin.cn&url=https://p6-xtjj-sign.byteimg.com/tos-cn-i-73owjymdk6/47afa04a862b4e39b6a2bc9e5824058d~tplv-73owjymdk6-jj-mark-v1:0:0:0:0:5o6Y6YeR5oqA5pyv56S-5Yy6IEAg54uX5aS05aSn5Yab5LmL5rGf6IuP5YiG5Yab:q75.awebp?rk3s=f64ab15b&x-expires=1796958408&x-signature=4elSgaEHmNbgGOlJ1MpXM1hmEMk%3D"></div><span class="title">前端转行干能干什么？我转行试了下（被迫）</span></a><a class="item" href="/rss/c503ecfe.html" title="单向阀的代码：把" 高级别解低级别"写成可测的判定"><div class="img"><img class="lazy" src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAABGdBTUEAALGPC/xhBQAAADhlWElmTU0AKgAAAAgAAYdpAAQAAAABAAAAGgAAAAAAAqACAAQAAAABAAAAAaADAAQAAAABAAAAAQAAAADa6r/EAAAAC0lEQVQIHWNgAAIAAAUAAY27m/MAAAAASUVORK5CYII=" data-src="https://picsum.photos/400/300?random=5309"></div><span class="title">单向阀的代码：把"高级别解低级别"写成可测的判定</span></a><a class="item" href="/rss/1fe7ca21.html" title="审计事件的时间线还原：事件 ID、去重键与索引选择"><div class="img"><img class="lazy" src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAABGdBTUEAALGPC/xhBQAAADhlWElmTU0AKgAAAAgAAYdpAAQAAAABAAAAGgAAAAAAAqACAAQAAAABAAAAAaADAAQAAAABAAAAAQAAAADa6r/EAAAAC0lEQVQIHWNgAAIAAAUAAY27m/MAAAAASUVORK5CYII=" data-src="https://picsum.photos/400/300?random=6519"></div><span class="title">审计事件的时间线还原：事件 ID、去重键与索引选择</span></a><a class="item" href="/rss/2ce995e2.html" title="敏感文件判定引擎：从单词命中到加权打分"><div class="img"><img class="lazy" src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAABGdBTUEAALGPC/xhBQAAADhlWElmTU0AKgAAAAgAAYdpAAQAAAABAAAAGgAAAAAAAqACAAQAAAABAAAAAaADAAQAAAABAAAAAQAAAADa6r/EAAAAC0lEQVQIHWNgAAIAAAUAAY27m/MAAAAASUVORK5CYII=" data-src="https://picsum.photos/400/300?random=4037"></div><span class="title">敏感文件判定引擎：从单词命中到加权打分</span></a><a class="item" href="/rss/fdea2044.html" title="视野修炼-技术周刊第139期 | AI 不会让时间变多"><div class="img"><img class="lazy" src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAABGdBTUEAALGPC/xhBQAAADhlWElmTU0AKgAAAAgAAYdpAAQAAAABAAAAGgAAAAAAAqACAAQAAAABAAAAAaADAAQAAAABAAAAAQAAAADa6r/EAAAAC0lEQVQIHWNgAAIAAAUAAY27m/MAAAAASUVORK5CYII=" data-src="https://cors.mhuig.top/?r=https://juejin.cn&url=https://p9-xtjj-sign.byteimg.com/tos-cn-i-73owjymdk6/ac12912d0b2a4b5e9bc2800e3740375b~tplv-73owjymdk6-jj-mark-v1:0:0:0:0:5o6Y6YeR5oqA5pyv56S-5Yy6IEAg57Kl6YeM5pyJ5Yu657OW:q75.awebp?rk3s=f64ab15b&x-expires=1796897250&x-signature=HMDa7yL7zZgiFG6go2YPfNILLWk%3D"></div><span class="title">视野修炼-技术周刊第139期 | AI 不会让时间变多</span></a><a class="item" href="/rss/943e5ced.html" title="🏆 抖音兴趣卡全面开放——做兴趣卡获百万流量"><div class="img"><img class="lazy" src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAABGdBTUEAALGPC/xhBQAAADhlWElmTU0AKgAAAAgAAYdpAAQAAAABAAAAGgAAAAAAAqACAAQAAAABAAAAAaADAAQAAAABAAAAAQAAAADa6r/EAAAAC0lEQVQIHWNgAAIAAAUAAY27m/MAAAAASUVORK5CYII=" data-src="https://cors.mhuig.top/?r=https://juejin.cn&url=https://p6-xtjj-sign.byteimg.com/tos-cn-i-73owjymdk6/c947f7586453440e9d2d14bbd5ec63d6~tplv-73owjymdk6-jj-mark-v1:0:0:0:0:5o6Y6YeR5oqA5pyv56S-5Yy6IEAg5oqW6Z-z5byA5pS-5bmz5Y-w:q75.awebp?rk3s=f64ab15b&x-expires=1796969210&x-signature=RdZe12IHsTO%2BO%2FWMx%2F9%2Fy%2Bp06t0%3D"></div><span class="title">🏆 抖音兴趣卡全面开放——做兴趣卡获百万流量</span></a></div></section></div>
+
+
+
+
+
+      
+<footer class="page-footer reveal fs12"><hr><div class="sitemap"><div class="sitemap-group"><span class="fs14">RSS</span><a href="/">近期</a><a href="/categories/">分类</a><a href="/tags/">标签</a><a href="/archives/">归档</a></div><div class="sitemap-group"><span class="fs14">Support</span><a target="_blank" rel="noopener" href="https://blog.mhuig.top/">博客</a><a target="_blank" rel="noopener" href="https://ssl.mhuig.top/">SSL Status</a><a target="_blank" rel="external nofollow noopener noreferrer" href="https://mhuig.instatus.com/">Status Monitors</a></div><div class="sitemap-group"><span class="fs14">社交</span><a target="_blank" rel="noopener" href="https://blog.mhuig.top/pages/friends/">友链</a><a target="_blank" rel="noopener" href="https://blog.mhuig.top/pages/about/">留言板</a></div><div class="sitemap-group"><span class="fs14">更多</span><a target="_blank" rel="noopener" href="https://mhuig.top/">关于我</a><a target="_blank" rel="external nofollow noopener noreferrer" href="https://github.com/MHuiG">GitHub</a><a href="/contact/">Contact</a><a href="/privacy-policy/">隐私政策</a></div></div><div class="text"><p>本站由 <a target="_blank" rel="noopener" href="https://mhuig.top/">MHuiG</a> 使用 <a target="_blank" rel="external nofollow noopener noreferrer" href="https://github.com/xaoxuu/hexo-theme-stellar">Stellar</a> 主题创建，您可以在 <a target="_blank" rel="external nofollow noopener noreferrer" href="https://github.com/MHG-LAB/RSSBOX">GitHub</a> 找到本站源码<br>本博客所有文章除特别声明外，均采用 <a target="_blank" rel="external nofollow noopener noreferrer" href="https://github.com/me-shaon/GLWTPL/blob/master/translations/LICENSE_zh-CN">GLWT（Good Luck With That，祝你好运）公共许可证</a> 许可协议，转载请注明出处。</p>
+</div></footer>
+
+      <div class="float-panel mobile-only blur" style="display:none">
+  <button type="button" class="sidebar-toggle mobile" onclick="sidebar.toggle()">
+    <svg class="icon" style="width: 1em; height: 1em;vertical-align: middle;fill: currentColor;overflow: hidden;" viewbox="0 0 1024 1024" version="1.1" xmlns="http://www.w3.org/2000/svg" p-id="15301"><path d="M566.407 808.3c26.9-0.1 49.3-20.8 51.6-47.6-1.9-27.7-23.9-49.7-51.6-51.6h-412.6c-28.2-1.4-52.6 19.5-55.5 47.6 2.3 26.8 24.6 47.5 51.6 47.6h416.5v4z m309.3-249.9c26.9-0.1 49.3-20.8 51.6-47.6-2.2-26.8-24.6-47.5-51.6-47.6h-721.9c-27.7-2.8-52.5 17.4-55.3 45.1-0.1 0.8-0.1 1.7-0.2 2.5 0.9 27.2 23.6 48.5 50.7 47.6H875.707z m-103.1-245.9c26.9-0.1 49.3-20.8 51.6-47.6-0.4-28.3-23.2-51.1-51.5-51.6h-618.9c-29.5-1.1-54.3 21.9-55.5 51.4v0.2c1.4 27.8 25.2 49.2 53 47.8 0.8 0 1.7-0.1 2.5-0.2h618.8z" p-id="15302"/><path d="M566.407 808.3c26.9-0.1 49.3-20.8 51.6-47.6-1.9-27.7-23.9-49.7-51.6-51.6h-412.6c-28.2-1.4-52.6 19.5-55.5 47.6 1.9 27.7 23.9 49.7 51.6 51.6h416.5z m309.3-249.9c26.9-0.1 49.3-20.8 51.6-47.6-2.2-26.8-24.6-47.5-51.6-47.6h-721.9c-27.7-2.8-52.5 17.4-55.3 45.1-0.1 0.8-0.1 1.7-0.2 2.5 0.9 27.2 23.6 48.5 50.7 47.6H875.707z m-103.1-245.9c26.9-0.1 49.3-20.8 51.6-47.6-0.4-28.3-23.2-51.1-51.5-51.6h-618.9c-29.5-1.1-54.3 21.9-55.5 51.4v0.2c1.4 27.8 25.2 49.2 53 47.8 0.8 0 1.7-0.1 2.5-0.2h618.8z" p-id="15303"/></svg>
+  </button>
+</div>
+
+    </div>
+  </div>
+  <div class="scripts">
+    <script type="text/javascript">
+  stellar = {
+    // 懒加载 css https://github.com/filamentgroup/loadCSS
+    loadCSS: (href, before, media, attributes) => {
+      var doc = window.document;
+      var ss = doc.createElement("link");
+      var ref;
+      if (before) {
+        ref = before;
+      } else {
+        var refs = (doc.body || doc.getElementsByTagName("head")[0]).childNodes;
+        ref = refs[refs.length - 1];
+      }
+      var sheets = doc.styleSheets;
+      if (attributes) {
+        for (var attributeName in attributes) {
+          if (attributes.hasOwnProperty(attributeName)) {
+            ss.setAttribute(attributeName, attributes[attributeName]);
+          }
+        }
+      }
+      ss.rel = "stylesheet";
+      ss.href = href;
+      ss.media = "only x";
+      function ready(cb) {
+        if (doc.body) {
+          return cb();
+        }
+        setTimeout(function () {
+          ready(cb);
+        });
+      }
+      ready(function () {
+        ref.parentNode.insertBefore(ss, before ? ref : ref.nextSibling);
+      });
+      var onloadcssdefined = function (cb) {
+        var resolvedHref = ss.href;
+        var i = sheets.length;
+        while (i--) {
+          if (sheets[i].href === resolvedHref) {
+            return cb();
+          }
+        }
+        setTimeout(function () {
+          onloadcssdefined(cb);
+        });
+      };
+      function loadCB() {
+        if (ss.addEventListener) {
+          ss.removeEventListener("load", loadCB);
+        }
+        ss.media = media || "all";
+      }
+      if (ss.addEventListener) {
+        ss.addEventListener("load", loadCB);
+      }
+      ss.onloadcssdefined = onloadcssdefined;
+      onloadcssdefined(loadCB);
+      return ss;
+    },
+
+    // 从 butterfly 和 volantis 获得灵感
+    loadScript: (src, opt) => new Promise((resolve, reject) => {
+      var script = document.createElement('script');
+      script.src = src;
+      if (opt) {
+        for (let key of Object.keys(opt)) {
+          script[key] = opt[key]
+        }
+      } else {
+        // 默认异步，如果需要同步，第二个参数传入 {} 即可
+        script.async = true
+      }
+      script.onerror = reject
+      script.onload = script.onreadystatechange = function() {
+        const loadState = this.readyState
+        if (loadState && loadState !== 'loaded' && loadState !== 'complete') return
+        script.onload = script.onreadystatechange = null
+        resolve()
+      }
+      document.head.appendChild(script)
+    }),
+
+    // https://github.com/jerryc127/hexo-theme-butterfly
+    jQuery: (fn) => {
+      if (typeof jQuery === 'undefined') {
+        stellar.loadScript(stellar.plugins.jQuery).then(fn)
+      } else {
+        fn()
+      }
+    }
+  };
+  stellar.github = 'https://github.com/xaoxuu/hexo-theme-stellar/tree/1.9.0';
+  stellar.config = {
+    date_suffix: {
+      just: '刚刚',
+      min: '分钟前',
+      hour: '小时前',
+      day: '天前',
+      month: '个月前',
+    },
+  };
+
+  // required plugins (only load if needs)
+  stellar.plugins = {
+    jQuery: 'https://static.mhuig.top/npm/jquery@3.5.1/dist/jquery.min.js',
+    sitesjs: '/js/plugins/sites.js',
+    friendsjs: '/js/plugins/friends.js',
+  };
+
+  // optional plugins
+  if ('true' == 'true') {
+    stellar.plugins.lazyload = Object.assign({"enable":true,"js":"https://static.mhuig.top/npm/vanilla-lazyload@17.3.1/dist/lazyload.min.js","transition":"blur"});
+  }
+  if ('true' == 'true') {
+    stellar.plugins.swiper = Object.assign({"enable":true,"css":"https://unpkg.com/swiper@6/swiper-bundle.min.css","js":"https://unpkg.com/swiper@6/swiper-bundle.min.js"});
+  }
+  if ('' == 'true') {
+    stellar.plugins.scrollreveal = Object.assign({"enable":null,"js":"https://static.mhuig.top/npm/scrollreveal@4.0.9/dist/scrollreveal.min.js","distance":"8px","duration":500,"interval":100,"scale":1});
+  }
+  if ('true' == 'true') {
+    stellar.plugins.preload = Object.assign({"enable":true,"service":"flying_pages","instant_page":"https://static.mhuig.top/gh/volantis-x/cdn-volantis@4.1.2/js/instant_page.js","flying_pages":"https://static.mhuig.top/gh/gijo-varghese/flying-pages@2.1.2/flying-pages.min.js"});
+  }
+  if ('true' == 'true') {
+    stellar.plugins.fancybox = Object.assign({"enable":true,"js":"https://static.mhuig.top/npm/@fancyapps/ui@4.0/dist/fancybox.umd.js","css":"https://static.mhuig.top/npm/@fancyapps/ui@4.0/dist/fancybox.css","selector":".swiper-slide img,article.content img"});
+  }
+  if ('false' == 'true') {
+    stellar.plugins.heti = Object.assign({"enable":false,"css":"https://unpkg.com/heti/umd/heti.min.css","js":"https://unpkg.com/heti/umd/heti-addon.min.js"});
+  }
+</script>
+
+<!-- required -->
+
+  
+<script src="/js/main.js" async></script>
+
+
+
+<!-- optional -->
+
+
+
+<!-- inject -->
+
+
+  </div>
+</body>
+</html>
