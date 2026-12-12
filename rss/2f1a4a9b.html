@@ -1,0 +1,292 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+
+<head>
+  <meta name="generator" content="Hexo 6.3.0">
+  <meta charset="utf-8">
+  
+
+  <meta http-equiv="x-dns-prefetch-control" content="on">
+  <link rel="dns-prefetch" href="https://fastly.jsdelivr.net">
+  <link rel="preconnect" href="https://fastly.jsdelivr.net" crossorigin>
+  <link rel="dns-prefetch" href="//unpkg.com">
+
+  <meta name="renderer" content="webkit">
+  <meta name="force-rendering" content="webkit">
+  <meta http-equiv="X-UA-Compatible" content="IE=Edge,chrome=1">
+  <meta name="HandheldFriendly" content="True">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
+  <meta name="theme-color" content="#f8f8f8">
+  <title>What We Learned From Scaling Git to 40 Million Repos in 3 Months - RSSBOX</title>
+
+  
+    <meta name="description" content="Git is scaling at a rate we have never seen before.Across the industry, every major provider is taking the same approach to rearchitecting Git for agentic development: taking one massive monorepo and">
+<meta property="og:type" content="article">
+<meta property="og:title" content="What We Learned From Scaling Git to 40 Million Repos in 3 Months">
+<meta property="og:url" content="https://rssbox.mhuig.top/rss/2f1a4a9b.html">
+<meta property="og:site_name" content="RSSBOX">
+<meta property="og:description" content="Git is scaling at a rate we have never seen before.Across the industry, every major provider is taking the same approach to rearchitecting Git for agentic development: taking one massive monorepo and">
+<meta property="og:locale" content="zh_CN">
+<meta property="article:published_time" content="2026-12-10T14:02:57.000Z">
+<meta property="article:modified_time" content="2026-12-10T14:02:57.000Z">
+<meta property="article:author" content="MHuiG">
+<meta property="article:tag" content="These Blogs">
+<meta property="article:tag" content="Cloudflare">
+<meta name="twitter:card" content="summary_large_image">
+  
+  
+
+  <!-- feed -->
+  
+    <link rel="alternate" href="/atom.xml" title="RSSBOX" type="application/atom+xml">
+  
+
+  
+    
+<link rel="stylesheet" href="/css/main.css">
+
+  
+
+  
+
+  
+
+  
+
+
+  
+</head>
+
+<body>
+  
+
+
+
+
+  <div class="l_body" id="start">
+    <aside class="l_left" layout="post">
+    
+
+
+<header class="header">
+
+<div class="logo-wrap"><a class="avatar" target="_blank" rel="noopener" href="https://mhuig.top/"><div class="bg" style="opacity:0;background-image:url(https://static.mhuig.top/gh/cdn-x/placeholder@1.0.2/avatar/round/rainbow64@3x.webp);"></div><img no-lazy class="avatar" src="/avatar.png" onerror="javascript:this.classList.add('error');this.src='https://static.mhuig.top/gh/cdn-x/placeholder@1.0.1/image/2659360.svg';"></a><a class="title" href="/"><div class="main">RSSBOX</div><div class="sub normal cap">MHuiGのRSS订阅</div><div class="sub hover cap" style="opacity:0">rssbox.mhuig.top</div></a></div>
+<nav class="menu dis-select"><a class="nav-item active" href="/">RSS</a><a class="nav-item" target="_blank" rel="noopener" href="https://blog.mhuig.top/">博客</a><a class="nav-item" target="_blank" rel="noopener" href="https://mhuig.top/">关于</a></nav></header>
+
+<div class="widgets">
+
+<div class="widget-wrap single" id="toc"><div class="widget-header cap dis-select"><span class="name">本文目录</span></div><div class="widget-body fs14"><div class="doc-tree active"><ol class="toc"><li class="toc-item toc-level-2"><a class="toc-link"><span class="toc-text">What 40M+ repos actually look like</span></a></li><li class="toc-item toc-level-2"><a class="toc-link"><span class="toc-text">Every Artifacts repo is a Durable Object</span></a><ol class="toc-child"><li class="toc-item toc-level-3"><a class="toc-link"><span class="toc-text">Putting Git in Durable Objects</span></a></li></ol></li><li class="toc-item toc-level-2"><a class="toc-link"><span class="toc-text">Rewriting our Git engine from Zig to TypeScript</span></a></li><li class="toc-item toc-level-2"><a class="toc-link"><span class="toc-text">What’s new with Artifacts</span></a><ol class="toc-child"><li class="toc-item toc-level-3"><a class="toc-link"><span class="toc-text">Local development</span></a></li><li class="toc-item toc-level-3"><a class="toc-link"><span class="toc-text">Shallow fork</span></a></li><li class="toc-item toc-level-3"><a class="toc-link"><span class="toc-text">Artifacts, now on the Workers free tier</span></a></li></ol></li></ol></div></div></div>
+
+
+</div>
+<footer class="footer dis-select"><div class="social-wrap"><a class="social" href="https://github.com/MHuiG" target="_blank" rel="external nofollow noopener noreferrer"><img class="lazy" src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAABGdBTUEAALGPC/xhBQAAADhlWElmTU0AKgAAAAgAAYdpAAQAAAABAAAAGgAAAAAAAqACAAQAAAABAAAAAaADAAQAAAABAAAAAQAAAADa6r/EAAAAC0lEQVQIHWNgAAIAAAUAAY27m/MAAAAASUVORK5CYII=" data-src="https://static.mhuig.top/gh/cdn-x/placeholder@1.0.3/social/08a41b181ce68.svg"></a><a class="social" href="https://music.163.com/#/user/home?id=63035382" target="_blank" rel="external nofollow noopener noreferrer"><img class="lazy" src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAABGdBTUEAALGPC/xhBQAAADhlWElmTU0AKgAAAAgAAYdpAAQAAAABAAAAGgAAAAAAAqACAAQAAAABAAAAAaADAAQAAAABAAAAAQAAAADa6r/EAAAAC0lEQVQIHWNgAAIAAAUAAY27m/MAAAAASUVORK5CYII=" data-src="https://static.mhuig.top/gh/cdn-x/placeholder@1.0.3/social/3845874.svg"></a><a class="social" href="/contact/" rel="noopener noreferrer"><img class="lazy" src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAABGdBTUEAALGPC/xhBQAAADhlWElmTU0AKgAAAAgAAYdpAAQAAAABAAAAGgAAAAAAAqACAAQAAAABAAAAAaADAAQAAAABAAAAAQAAAADa6r/EAAAAC0lEQVQIHWNgAAIAAAUAAY27m/MAAAAASUVORK5CYII=" data-src="https://static.mhuig.top/gh/cdn-x/placeholder@1.0.3/social/a1b00e20f425d.svg"></a></div></footer>
+
+    </aside>
+    <div class="l_main">
+      
+
+      
+
+
+<div class="bread-nav fs12"><div id="breadcrumb"><a class="cap breadcrumb" href="/">主页</a><span class="sep"></span><a class="cap breadcrumb" href="/">文章</a><span class="sep"></span><a class="cap breadcrumb-link" href="/categories/these-blogs/">These Blogs</a> <span class="sep"></span> <a class="cap breadcrumb-link" href="/categories/these-blogs/cloudflare/">Cloudflare</a></div><div id="post-meta">发布于&nbsp;<time datetime="2026-12-10T14:02:57.000Z">2026-12-10</time></div></div>
+
+<article class="content md post">
+<h1 class="article-title"><span>What We Learned From Scaling Git to 40 Million Repos in 3 Months</span></h1>
+<div>
+<p>Git is scaling at a rate we have never seen before.</p><p>Across the industry, every major provider is taking the same approach to rearchitecting Git for agentic development: taking one massive monorepo and scaling it so thousands of agents, developers, and CI runners can push and pull from it at the same time.</p><p>At Cloudflare, we have seen our customers take a different approach to scaling, using Artifacts. Instead of everyone working inside one giant codebase, platforms and agents are spinning up repositories on demand: a new repo for every project, every agent session, and every task.</p><p>When you have tens of millions of repositories instead of one big one, you optimize for a completely different set of things: near-instant repo creation, strict isolation between every repo, zero overhead when a repo is idle, and fast programmatic access without spinning up a sandbox.</p><p>Over the last 90 days, <a target="_blank" rel="external nofollow noopener noreferrer" href="https://developers.cloudflare.com/artifacts/">Cloudflare Artifacts</a> has grown roughly 5x in the last 90 days to more than 40 million repositories, with over 500,000 repositories created a day, serving about 1.5 billion operations per month.</p><!-- unsupported block: image --><p>Artifacts is now Generally Available (GA) to all Cloudflare customers, including those on the free tier. Today we’ll share how we got to our current scale, what we learned along the way, and how we rearchitected our infrastructure for the next wave of growth.</p><h2>What 40M+ repos actually look like</h2><p>Here are the kinds of workloads we’re seeing on Artifacts:</p><p>First, we are seeing high repository creation rates, peaking at up to 750,000 new repositories in a single day. That is mostly driven by platforms where users spin up new projects on demand, and most of these repos are much smaller and shorter lived than traditional codebases, with a median size of about 120 KB.</p><p>A large share of those projects don't start from an empty repo, either. Platforms on Artifacts fork repositories more than 60,000 times a day, often taking the exact same starter template and forking it over and over as new users start projects or as agents spin off isolated tasks.</p><p>We are also seeing Git get used through two completely different front doors. Inside a sandbox, coding agents still rely on standard <code>git clone</code> and <code>git push</code>, because every model and developer tool already knows Git. Outside the sandbox, though, the application itself rarely wants to boot a container just to inspect a file, render a directory tree, or check a commit. Direct API and Workers binding reads (readFile, readTree, readCommit) have grown over 200x since early September to more than 30 million operations a day at around 42 ms p50, and are now used by more accounts than <code>git pull</code>.</p><!-- unsupported block: image --><p>Most developers have one SSH key or personal access token on their laptop that unlocks every repo they have access to and sits there for months. Try doing that with autonomous agents and you are asking for trouble. If a sandbox is compromised, or an agent goes off the rails, you cannot let it wander into another user's project or keep access after the session ends. Every sandbox needs its own short-lived token locked to one repository and nothing else. That is why we built repo-scoped tokens into Artifacts from the start, and today we are minting hundreds of millions of them every month — making auth our second busiest operation behind reads.</p><!-- unsupported block: image --><h2>Every Artifacts repo is a Durable Object</h2><p>When we designed Artifacts, we knew we had to build for Cloudflare scale from day one. Spinning up a dedicated container or keeping warm replicas on shared fileservers for every single repository is simply too slow and too expensive when you are heading toward tens of millions, or eventually billions, of repos.</p><p>That is why we built Artifacts on Cloudflare <a target="_blank" rel="external nofollow noopener noreferrer" href="https://developers.cloudflare.com/durable-objects/">Durable Objects</a>, with every repository backed by its own Durable Object.</p><p>Durable Objects are lightweight, single-threaded servers with their own private embedded SQLite database, addressable by name from anywhere on Cloudflare's global network. They cost nothing (but storage) when inactive, run close to users instead of sitting in one data center, and scale infinitely. That combination makes them a natural fit for managing millions, and up to billions, of Git repositories.</p><p>That also solves the hardest parts of hosting Git at scale right out of the box. Every repository gets its own isolated compute and embedded SQLite database, so a heavy push to one repo never slows down or competes with another. And because each Durable Object handles writes one at a time on a single thread, every push finishes in order before the next one starts. When two agents try to update the same branch at the same time, one succeeds and the other is cleanly rejected, so reads and writes never get out of sync and we do not need a separate lock service.</p><p>Data residency works the same way. If you pin a namespace to the EU or U.S., every repository created in that namespace is a Durable Object that lives and processes data in that jurisdiction.</p><h3>Putting Git in Durable Objects</h3><p>Every Durable Object comes with SQLite built right in, attached directly to the compute. We use it as our storage layer for Git, which gives us fast local reads (backed by an in-memory cache) and durable writes as soon as they finish. That matters for Git because reading a file means walking a chain of lookups, from a commit to a directory tree to the file itself, and with SQLite sitting in the same process, each lookup is an instant local read instead of a network round trip.</p><p>Inside SQLite, we store the raw compressed Git objects right alongside structured SQL tables for commits, directory trees, and commit history. Standard Git clients can still clone and push against the raw objects like any normal Git remote, while direct API calls like readFile and readTree can query those SQL tables directly and return in around 42 ms at p50, without unpacking raw Git blobs on every request.</p><p>We also stream large pushes straight into SQLite instead of holding them in-memory. When you run <code>git push</code>, Git bundles all your new commits and files into one compressed stream called a packfile. As pieces of that stream arrive over the network, we parse and verify each object on the fly and save it to SQLite in small batches. Those incoming rows are marked as hidden while the push is still in progress, so no one reading the repository sees incomplete data. Once everything finishes arriving and we verify that nothing is corrupted or missing, we simply mark those rows as visible in batches, without ever copying the file data again.</p><h2>Rewriting our Git engine from Zig to TypeScript</h2><p>When we <a target="_blank" rel="external nofollow noopener noreferrer" href="https://blog.cloudflare.com/artifacts-git-for-agents-beta/">launched Artifacts in April</a>, we wrote our Git engine, gitty, in Zig and compiled it to a WebAssembly binary of about 100 KB. The logic made sense at the time: Durable Objects have a 128 MB memory limit, and we wanted a low-level language with manual memory management to parse packfiles and resolve Git deltas inside that budget. It ran well on Workers and carried Artifacts through its first tens of millions of repositories.</p><p>As Artifacts grew, we learned two things. First, what mattered most for staying inside 128 MB was not the language we chose, but designing the entire push and fetch path around true end-to-end streaming. Once a push flows straight into SQLite, the memory a repo needs depends on the size of a single object, not the size of the push or the repository. Second, the faster we moved, the more we wanted all of Artifacts in one language, so the same team and the same tools could work on everything from the API, to the Git protocol, to storage.</p><p>So we asked the question we had set aside at launch: could we rewrite gitty in TypeScript, design it around streaming from day one, and still stay inside 128 MB of RAM?</p><p>It turns out we could. The new engine, gitty-js, is written in TypeScript and built on the same Workers primitives as the rest of Artifacts. Pushes arrive over standard Web Streams and are decompressed a chunk at a time to find object boundaries, verify hashes, and index commits and trees—while base objects are saved using the exact compressed bytes the client sent, avoiding the cost of re-compressing them.. Clones stream the other way. The list of objects to send is written to SQLite instead of being held in-memory, stored objects are sent byte for byte, and data is only produced as fast as the client can read it. V8's garbage collector reclaims temporary buffers automatically as chunks finish, <code>AsyncLocalStorage</code> tracks each push's temporary staging ID (used to keep its incoming rows hidden until the push completes) across async steps without passing it by hand, and yielding back to the event loop between chunks lets read requests interleave cleanly while a big push is running.</p><p>Best of all, gitty-js shares the same core object and ref tables as the Zig engine, with only additive schema changes. We shipped both engines side by side behind a feature flag checked on every Git operation, and rolled gitty-js out across tens of millions of repositories without a data migration. Today, all of Artifacts runs in one language.</p><h2>What’s new with Artifacts</h2><h3>Local development</h3><p>You can now develop and <a target="_blank" rel="external nofollow noopener noreferrer" href="https://developers.cloudflare.com/artifacts/guides/local-development/"><span style="text-decoration:underline">test Artifacts locally</span></a>. Create repos, import Git repositories over HTTPS, issue repo tokens, and clone or push with Git on your machine before deploying to Cloudflare's global network. Local repos are separate from your deployed repos, so you can test changes without affecting production data.</p><p>Local repos also emit the same <a target="_blank" rel="external nofollow noopener noreferrer" href="https://developers.cloudflare.com/artifacts/guides/event-subscriptions/"><span style="text-decoration:underline">Artifacts events</span></a> as production across the full lifecycle: when a repo is created, imported, forked, or deleted, when code is pushed, cloned, or fetched, or when a repo token is created or revoked. That lets you test event-driven Workflows, like running a build or review agent on every <code>git push</code>, locally with the exact same trigger events configuration you deploy to production.</p><h3>Shallow fork</h3><p>A standard fork copies a repository's entire Git history, branches, and tags. In some cases, you do not want that history. If you are running a platform, you might want to start every new user off from a starter template without giving them the template's entire commit history. Or if you are tracking agent sessions in Artifacts and fork a session to try a different direction, you might want to just start from that point rather than bringing along every earlier commit.</p><p>You can now use the new <a target="_blank" rel="external nofollow noopener noreferrer" href="https://developers.cloudflare.com/artifacts/api/rest-api/#shallow-fork-a-repo"><span style="text-decoration:underline">shallow fork API</span></a> to copy just one commit's tree from a source repository into an empty target repository as a single commit, without any of its history or branches. It keeps the original author, committer, and commit message by default, or you can pass your own message:</p><pre><code>curl -X POST "https://api.cloudflare.com/client/v4/accounts/$ACCOUNT_ID/artifacts/namespaces/$NAMESPACE/repos/my-project/shallow-fork" \
+  -H "Authorization: Bearer $API_TOKEN" \
+  -H "Content-Type: application/json" \
+  -d '&#123;
+    "source": &#123; "namespace": "'$NAMESPACE'", "name": "starter-template" &#125;,
+    "commit": "9f2c1e7a4b8d3f6e0a1c5b9d2e7f4a8c3b6d1e0f",
+    "message": "Initial commit from starter-template"
+  &#125;'</code></pre><h3>Artifacts, now on the Workers free tier</h3><p>Artifacts is now Generally Available on the free tier, so you can go ahead and <a target="_blank" rel="external nofollow noopener noreferrer" href="https://dash.cloudflare.com/?to=/:account/workers/artifacts"><span style="text-decoration:underline">try it out today</span></a>. </p><p>Here's what's included. For more information, check out the Artifacts <a target="_blank" rel="external nofollow noopener noreferrer" href="https://developers.cloudflare.com/artifacts/platform/pricing/#artifacts-pricing"><span style="text-decoration:underline">pricing page</span></a>.</p><table><tbody><tr><td><p></p></td><td><p>Workers Free</p></td><td><p>Workers Paid</p></td></tr><tr><td><p>Operations</p></td><td><p>1,000 per day</p></td><td><p>First 10,000 per month + $0.15 per additional 1,000 operations</p></td></tr><tr><td><p>Storage</p></td><td><p>100 MB total (up to 32 MB per repo)</p></td><td><p>First 1 GB per month + $0.50 per additional GB-mo</p></td></tr><tr><td><p>Repositories (coming soon)</p></td><td><p>Up to 1,000 repositories</p></td><td><p>First 100,000 per month + $0.01 per additional repository</p></td></tr></tbody></table><p>Excited to see what you build! And as always, we’re hiring, so if you’re interested in helping us build and continue to scale Artifacts, <a target="_blank" rel="external nofollow noopener noreferrer" href="https://www.cloudflare.com/careers/"><span style="text-decoration:underline">apply here</span></a>.</p>
+</div>
+
+<div>
+<div class="tag-plugin link dis-select"><a class="link-card plain" title="What we learned from scaling Git to 40 million repos in 3 months" href="https://blog.cloudflare.com/scaling-artifacts-to-40-million-repos/" target="_blank" rel="external nofollow noopener noreferrer"><div class="left"><span class="title">What we learned from scaling Git to 40 million repos in 3 months</span><span class="desc fs12">https://blog.cloudflare.com/scaling-artifacts-to-40-million-repos/</span></div><div class="right"><div class="lazy img" data-bg="https://static.mhuig.top/gh/cdn-x/placeholder@1.0.1/link/8f277b4ee0ecd.svg"></div></div></a></div>
+</div>
+
+
+
+<div class="article-footer reveal fs14"><section id="license"><div class="header"><span>许可协议</span></div><div class="body"><p>本文采用 <a target="_blank" rel="external nofollow noopener noreferrer" href="https://github.com/me-shaon/GLWTPL/blob/master/translations/LICENSE_zh-CN">GLWT（Good Luck With That，祝你好运）公共许可证</a> 许可协议。</p>
+</div></section></div>
+
+</article>
+
+<div class="related-wrap reveal" id="read-next"><section class="header cap theme"><span>接下来阅读</span></section><section class="body fs14"><a id="next" href="/rss/b258abb5.html">Update on the May 2026 GitHub Security Incident<span class="note">较早</span></a><div class="line"></div><a id="prev" href="/rss/93226ed2.html">网友吐槽一辆车卖两遍！智驾到底该不该单收费引争议 这三大问题需解决<span class="note">较新</span></a></section></div>
+
+
+<div class="related-wrap reveal" id="related-posts">
+    <section class="header">
+      <div class="title cap theme">您可能感兴趣的文章</div>
+    </section>
+    <section class="body">
+    <div class="related-posts"><a class="item" href="/rss/d7f1c5d9.html" title="Ahead of the Deadline: How Cloudflare Is Upgrading Your Domain's Cryptography"><div class="img"><img class="lazy" src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAABGdBTUEAALGPC/xhBQAAADhlWElmTU0AKgAAAAgAAYdpAAQAAAABAAAAGgAAAAAAAqACAAQAAAABAAAAAaADAAQAAAABAAAAAQAAAADa6r/EAAAAC0lEQVQIHWNgAAIAAAUAAY27m/MAAAAASUVORK5CYII=" data-src="https://picsum.photos/400/300?random=8418"></div><span class="title">Ahead of the Deadline: How Cloudflare Is Upgrading Your Domain's Cryptography</span></a><a class="item" href="/rss/31b9f924.html" title="Bringing Consent-Aware Real User Monitoring to Cloudflare Zaraz"><div class="img"><img class="lazy" src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAABGdBTUEAALGPC/xhBQAAADhlWElmTU0AKgAAAAgAAYdpAAQAAAABAAAAGgAAAAAAAqACAAQAAAABAAAAAaADAAQAAAABAAAAAQAAAADa6r/EAAAAC0lEQVQIHWNgAAIAAAUAAY27m/MAAAAASUVORK5CYII=" data-src="https://picsum.photos/400/300?random=3253"></div><span class="title">Bringing Consent-Aware Real User Monitoring to Cloudflare Zaraz</span></a><a class="item" href="/rss/1b28ca61.html" title="Cloudflare’s Forced Withdrawal of 1.1.1.1 From Belgium"><div class="img"><img class="lazy" src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAABGdBTUEAALGPC/xhBQAAADhlWElmTU0AKgAAAAgAAYdpAAQAAAABAAAAGgAAAAAAAqACAAQAAAABAAAAAaADAAQAAAABAAAAAQAAAADa6r/EAAAAC0lEQVQIHWNgAAIAAAUAAY27m/MAAAAASUVORK5CYII=" data-src="https://picsum.photos/400/300?random=4834"></div><span class="title">Cloudflare’s Forced Withdrawal of 1.1.1.1 From Belgium</span></a><a class="item" href="/rss/ef02825f.html" title="How Cloudflare WAF Protects Against Ruby2shell (CVE-2026-132825)"><div class="img"><img class="lazy" src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAABGdBTUEAALGPC/xhBQAAADhlWElmTU0AKgAAAAgAAYdpAAQAAAABAAAAGgAAAAAAAqACAAQAAAABAAAAAaADAAQAAAABAAAAAQAAAADa6r/EAAAAC0lEQVQIHWNgAAIAAAUAAY27m/MAAAAASUVORK5CYII=" data-src="https://picsum.photos/400/300?random=918"></div><span class="title">How Cloudflare WAF Protects Against Ruby2shell (CVE-2026-132825)</span></a><a class="item" href="/rss/c90cf933.html" title="Introducing Cloud Workload Security: A Policy Check Before Cloud Changes"><div class="img"><img class="lazy" src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAABGdBTUEAALGPC/xhBQAAADhlWElmTU0AKgAAAAgAAYdpAAQAAAABAAAAGgAAAAAAAqACAAQAAAABAAAAAaADAAQAAAABAAAAAQAAAADa6r/EAAAAC0lEQVQIHWNgAAIAAAUAAY27m/MAAAAASUVORK5CYII=" data-src="https://picsum.photos/400/300?random=2982"></div><span class="title">Introducing Cloud Workload Security: A Policy Check Before Cloud Changes</span></a><a class="item" href="/rss/f7baacac.html" title="Introducing Search for Agents"><div class="img"><img class="lazy" src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAABGdBTUEAALGPC/xhBQAAADhlWElmTU0AKgAAAAgAAYdpAAQAAAABAAAAGgAAAAAAAqACAAQAAAABAAAAAaADAAQAAAABAAAAAQAAAADa6r/EAAAAC0lEQVQIHWNgAAIAAAUAAY27m/MAAAAASUVORK5CYII=" data-src="https://picsum.photos/400/300?random=2319"></div><span class="title">Introducing Search for Agents</span></a><a class="item" href="/rss/be50d0fa.html" title="Open-Sourcing Infire: Lessons From Building an Inference Engine in Rust"><div class="img"><img class="lazy" src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAABGdBTUEAALGPC/xhBQAAADhlWElmTU0AKgAAAAgAAYdpAAQAAAABAAAAGgAAAAAAAqACAAQAAAABAAAAAaADAAQAAAABAAAAAQAAAADa6r/EAAAAC0lEQVQIHWNgAAIAAAUAAY27m/MAAAAASUVORK5CYII=" data-src="https://picsum.photos/400/300?random=8026"></div><span class="title">Open-Sourcing Infire: Lessons From Building an Inference Engine in Rust</span></a><a class="item" href="/rss/8d19cc0b.html" title="Open-Sourcing the New Security-Audit Skill: Built From the Bugs We Found and the Ones We Missed"><div class="img"><img class="lazy" src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAABGdBTUEAALGPC/xhBQAAADhlWElmTU0AKgAAAAgAAYdpAAQAAAABAAAAGgAAAAAAAqACAAQAAAABAAAAAaADAAQAAAABAAAAAQAAAADa6r/EAAAAC0lEQVQIHWNgAAIAAAUAAY27m/MAAAAASUVORK5CYII=" data-src="https://picsum.photos/400/300?random=4991"></div><span class="title">Open-Sourcing the New Security-Audit Skill: Built From the Bugs We Found and the Ones We Missed</span></a><a class="item" href="/rss/da5933e1.html" title="Making Sites Using Cloudflare Easier to Find"><div class="img"><img class="lazy" src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAABGdBTUEAALGPC/xhBQAAADhlWElmTU0AKgAAAAgAAYdpAAQAAAABAAAAGgAAAAAAAqACAAQAAAABAAAAAaADAAQAAAABAAAAAQAAAADa6r/EAAAAC0lEQVQIHWNgAAIAAAUAAY27m/MAAAAASUVORK5CYII=" data-src="https://picsum.photos/400/300?random=2152"></div><span class="title">Making Sites Using Cloudflare Easier to Find</span></a><a class="item" href="/rss/96a8c5e2.html" title="Post-Quantum Cryptography Is Still Safe"><div class="img"><img class="lazy" src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAABGdBTUEAALGPC/xhBQAAADhlWElmTU0AKgAAAAgAAYdpAAQAAAABAAAAGgAAAAAAAqACAAQAAAABAAAAAaADAAQAAAABAAAAAQAAAADa6r/EAAAAC0lEQVQIHWNgAAIAAAUAAY27m/MAAAAASUVORK5CYII=" data-src="https://picsum.photos/400/300?random=4539"></div><span class="title">Post-Quantum Cryptography Is Still Safe</span></a><a class="item" href="/rss/1fedeae5.html" title="Probing DNS at Cloudflare"><div class="img"><img class="lazy" src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAABGdBTUEAALGPC/xhBQAAADhlWElmTU0AKgAAAAgAAYdpAAQAAAABAAAAGgAAAAAAAqACAAQAAAABAAAAAaADAAQAAAABAAAAAQAAAADa6r/EAAAAC0lEQVQIHWNgAAIAAAUAAY27m/MAAAAASUVORK5CYII=" data-src="https://picsum.photos/400/300?random=4177"></div><span class="title">Probing DNS at Cloudflare</span></a><a class="item" href="/rss/99340cf.html" title="Project Quantum Leap: Cloudflare Will Be Fully Post-Quantum in 2027"><div class="img"><img class="lazy" src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAABGdBTUEAALGPC/xhBQAAADhlWElmTU0AKgAAAAgAAYdpAAQAAAABAAAAGgAAAAAAAqACAAQAAAABAAAAAaADAAQAAAABAAAAAQAAAADa6r/EAAAAC0lEQVQIHWNgAAIAAAUAAY27m/MAAAAASUVORK5CYII=" data-src="https://picsum.photos/400/300?random=6096"></div><span class="title">Project Quantum Leap: Cloudflare Will Be Fully Post-Quantum in 2027</span></a><a class="item" href="/rss/be997650.html" title="Varlock Is Joining Cloudflare"><div class="img"><img class="lazy" src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAABGdBTUEAALGPC/xhBQAAADhlWElmTU0AKgAAAAgAAYdpAAQAAAABAAAAGgAAAAAAAqACAAQAAAABAAAAAaADAAQAAAABAAAAAQAAAADa6r/EAAAAC0lEQVQIHWNgAAIAAAUAAY27m/MAAAAASUVORK5CYII=" data-src="https://picsum.photos/400/300?random=4151"></div><span class="title">Varlock Is Joining Cloudflare</span></a><a class="item" href="/rss/2056ace5.html" title="Why Cloudflare Supports Freedom House's Freedom on the Net"><div class="img"><img class="lazy" src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAABGdBTUEAALGPC/xhBQAAADhlWElmTU0AKgAAAAgAAYdpAAQAAAABAAAAGgAAAAAAAqACAAQAAAABAAAAAaADAAQAAAABAAAAAQAAAADa6r/EAAAAC0lEQVQIHWNgAAIAAAUAAY27m/MAAAAASUVORK5CYII=" data-src="https://picsum.photos/400/300?random=5747"></div><span class="title">Why Cloudflare Supports Freedom House's Freedom on the Net</span></a></div></section></div>
+
+
+
+
+
+      
+<footer class="page-footer reveal fs12"><hr><div class="sitemap"><div class="sitemap-group"><span class="fs14">RSS</span><a href="/">近期</a><a href="/categories/">分类</a><a href="/tags/">标签</a><a href="/archives/">归档</a></div><div class="sitemap-group"><span class="fs14">Support</span><a target="_blank" rel="noopener" href="https://blog.mhuig.top/">博客</a><a target="_blank" rel="noopener" href="https://ssl.mhuig.top/">SSL Status</a><a target="_blank" rel="external nofollow noopener noreferrer" href="https://mhuig.instatus.com/">Status Monitors</a></div><div class="sitemap-group"><span class="fs14">社交</span><a target="_blank" rel="noopener" href="https://blog.mhuig.top/pages/friends/">友链</a><a target="_blank" rel="noopener" href="https://blog.mhuig.top/pages/about/">留言板</a></div><div class="sitemap-group"><span class="fs14">更多</span><a target="_blank" rel="noopener" href="https://mhuig.top/">关于我</a><a target="_blank" rel="external nofollow noopener noreferrer" href="https://github.com/MHuiG">GitHub</a><a href="/contact/">Contact</a><a href="/privacy-policy/">隐私政策</a></div></div><div class="text"><p>本站由 <a target="_blank" rel="noopener" href="https://mhuig.top/">MHuiG</a> 使用 <a target="_blank" rel="external nofollow noopener noreferrer" href="https://github.com/xaoxuu/hexo-theme-stellar">Stellar</a> 主题创建，您可以在 <a target="_blank" rel="external nofollow noopener noreferrer" href="https://github.com/MHG-LAB/RSSBOX">GitHub</a> 找到本站源码<br>本博客所有文章除特别声明外，均采用 <a target="_blank" rel="external nofollow noopener noreferrer" href="https://github.com/me-shaon/GLWTPL/blob/master/translations/LICENSE_zh-CN">GLWT（Good Luck With That，祝你好运）公共许可证</a> 许可协议，转载请注明出处。</p>
+</div></footer>
+
+      <div class="float-panel mobile-only blur" style="display:none">
+  <button type="button" class="sidebar-toggle mobile" onclick="sidebar.toggle()">
+    <svg class="icon" style="width: 1em; height: 1em;vertical-align: middle;fill: currentColor;overflow: hidden;" viewbox="0 0 1024 1024" version="1.1" xmlns="http://www.w3.org/2000/svg" p-id="15301"><path d="M566.407 808.3c26.9-0.1 49.3-20.8 51.6-47.6-1.9-27.7-23.9-49.7-51.6-51.6h-412.6c-28.2-1.4-52.6 19.5-55.5 47.6 2.3 26.8 24.6 47.5 51.6 47.6h416.5v4z m309.3-249.9c26.9-0.1 49.3-20.8 51.6-47.6-2.2-26.8-24.6-47.5-51.6-47.6h-721.9c-27.7-2.8-52.5 17.4-55.3 45.1-0.1 0.8-0.1 1.7-0.2 2.5 0.9 27.2 23.6 48.5 50.7 47.6H875.707z m-103.1-245.9c26.9-0.1 49.3-20.8 51.6-47.6-0.4-28.3-23.2-51.1-51.5-51.6h-618.9c-29.5-1.1-54.3 21.9-55.5 51.4v0.2c1.4 27.8 25.2 49.2 53 47.8 0.8 0 1.7-0.1 2.5-0.2h618.8z" p-id="15302"/><path d="M566.407 808.3c26.9-0.1 49.3-20.8 51.6-47.6-1.9-27.7-23.9-49.7-51.6-51.6h-412.6c-28.2-1.4-52.6 19.5-55.5 47.6 1.9 27.7 23.9 49.7 51.6 51.6h416.5z m309.3-249.9c26.9-0.1 49.3-20.8 51.6-47.6-2.2-26.8-24.6-47.5-51.6-47.6h-721.9c-27.7-2.8-52.5 17.4-55.3 45.1-0.1 0.8-0.1 1.7-0.2 2.5 0.9 27.2 23.6 48.5 50.7 47.6H875.707z m-103.1-245.9c26.9-0.1 49.3-20.8 51.6-47.6-0.4-28.3-23.2-51.1-51.5-51.6h-618.9c-29.5-1.1-54.3 21.9-55.5 51.4v0.2c1.4 27.8 25.2 49.2 53 47.8 0.8 0 1.7-0.1 2.5-0.2h618.8z" p-id="15303"/></svg>
+  </button>
+</div>
+
+    </div>
+  </div>
+  <div class="scripts">
+    <script type="text/javascript">
+  stellar = {
+    // 懒加载 css https://github.com/filamentgroup/loadCSS
+    loadCSS: (href, before, media, attributes) => {
+      var doc = window.document;
+      var ss = doc.createElement("link");
+      var ref;
+      if (before) {
+        ref = before;
+      } else {
+        var refs = (doc.body || doc.getElementsByTagName("head")[0]).childNodes;
+        ref = refs[refs.length - 1];
+      }
+      var sheets = doc.styleSheets;
+      if (attributes) {
+        for (var attributeName in attributes) {
+          if (attributes.hasOwnProperty(attributeName)) {
+            ss.setAttribute(attributeName, attributes[attributeName]);
+          }
+        }
+      }
+      ss.rel = "stylesheet";
+      ss.href = href;
+      ss.media = "only x";
+      function ready(cb) {
+        if (doc.body) {
+          return cb();
+        }
+        setTimeout(function () {
+          ready(cb);
+        });
+      }
+      ready(function () {
+        ref.parentNode.insertBefore(ss, before ? ref : ref.nextSibling);
+      });
+      var onloadcssdefined = function (cb) {
+        var resolvedHref = ss.href;
+        var i = sheets.length;
+        while (i--) {
+          if (sheets[i].href === resolvedHref) {
+            return cb();
+          }
+        }
+        setTimeout(function () {
+          onloadcssdefined(cb);
+        });
+      };
+      function loadCB() {
+        if (ss.addEventListener) {
+          ss.removeEventListener("load", loadCB);
+        }
+        ss.media = media || "all";
+      }
+      if (ss.addEventListener) {
+        ss.addEventListener("load", loadCB);
+      }
+      ss.onloadcssdefined = onloadcssdefined;
+      onloadcssdefined(loadCB);
+      return ss;
+    },
+
+    // 从 butterfly 和 volantis 获得灵感
+    loadScript: (src, opt) => new Promise((resolve, reject) => {
+      var script = document.createElement('script');
+      script.src = src;
+      if (opt) {
+        for (let key of Object.keys(opt)) {
+          script[key] = opt[key]
+        }
+      } else {
+        // 默认异步，如果需要同步，第二个参数传入 {} 即可
+        script.async = true
+      }
+      script.onerror = reject
+      script.onload = script.onreadystatechange = function() {
+        const loadState = this.readyState
+        if (loadState && loadState !== 'loaded' && loadState !== 'complete') return
+        script.onload = script.onreadystatechange = null
+        resolve()
+      }
+      document.head.appendChild(script)
+    }),
+
+    // https://github.com/jerryc127/hexo-theme-butterfly
+    jQuery: (fn) => {
+      if (typeof jQuery === 'undefined') {
+        stellar.loadScript(stellar.plugins.jQuery).then(fn)
+      } else {
+        fn()
+      }
+    }
+  };
+  stellar.github = 'https://github.com/xaoxuu/hexo-theme-stellar/tree/1.9.0';
+  stellar.config = {
+    date_suffix: {
+      just: '刚刚',
+      min: '分钟前',
+      hour: '小时前',
+      day: '天前',
+      month: '个月前',
+    },
+  };
+
+  // required plugins (only load if needs)
+  stellar.plugins = {
+    jQuery: 'https://static.mhuig.top/npm/jquery@3.5.1/dist/jquery.min.js',
+    sitesjs: '/js/plugins/sites.js',
+    friendsjs: '/js/plugins/friends.js',
+  };
+
+  // optional plugins
+  if ('true' == 'true') {
+    stellar.plugins.lazyload = Object.assign({"enable":true,"js":"https://static.mhuig.top/npm/vanilla-lazyload@17.3.1/dist/lazyload.min.js","transition":"blur"});
+  }
+  if ('true' == 'true') {
+    stellar.plugins.swiper = Object.assign({"enable":true,"css":"https://unpkg.com/swiper@6/swiper-bundle.min.css","js":"https://unpkg.com/swiper@6/swiper-bundle.min.js"});
+  }
+  if ('' == 'true') {
+    stellar.plugins.scrollreveal = Object.assign({"enable":null,"js":"https://static.mhuig.top/npm/scrollreveal@4.0.9/dist/scrollreveal.min.js","distance":"8px","duration":500,"interval":100,"scale":1});
+  }
+  if ('true' == 'true') {
+    stellar.plugins.preload = Object.assign({"enable":true,"service":"flying_pages","instant_page":"https://static.mhuig.top/gh/volantis-x/cdn-volantis@4.1.2/js/instant_page.js","flying_pages":"https://static.mhuig.top/gh/gijo-varghese/flying-pages@2.1.2/flying-pages.min.js"});
+  }
+  if ('true' == 'true') {
+    stellar.plugins.fancybox = Object.assign({"enable":true,"js":"https://static.mhuig.top/npm/@fancyapps/ui@4.0/dist/fancybox.umd.js","css":"https://static.mhuig.top/npm/@fancyapps/ui@4.0/dist/fancybox.css","selector":".swiper-slide img,article.content img"});
+  }
+  if ('false' == 'true') {
+    stellar.plugins.heti = Object.assign({"enable":false,"css":"https://unpkg.com/heti/umd/heti.min.css","js":"https://unpkg.com/heti/umd/heti-addon.min.js"});
+  }
+</script>
+
+<!-- required -->
+
+  
+<script src="/js/main.js" async></script>
+
+
+
+<!-- optional -->
+
+
+
+<!-- inject -->
+
+
+  </div>
+</body>
+</html>
