@@ -1,0 +1,692 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+
+<head>
+  <meta name="generator" content="Hexo 6.3.0">
+  <meta charset="utf-8">
+  
+
+  <meta http-equiv="x-dns-prefetch-control" content="on">
+  <link rel="dns-prefetch" href="https://fastly.jsdelivr.net">
+  <link rel="preconnect" href="https://fastly.jsdelivr.net" crossorigin>
+  <link rel="dns-prefetch" href="//unpkg.com">
+
+  <meta name="renderer" content="webkit">
+  <meta name="force-rendering" content="webkit">
+  <meta http-equiv="X-UA-Compatible" content="IE=Edge,chrome=1">
+  <meta name="HandheldFriendly" content="True">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
+  <meta name="theme-color" content="#f8f8f8">
+  <title>Android 架构设计：为什么不应该在 ViewModel 中使用 callbackFlow？ - RSSBOX</title>
+
+  
+    <meta name="description" content="项目中，经常会遇到这样一种情况： 底层 SDK 提供了一套 Callback API，而我们在 Android 业务层使用的是 Kotlin Coroutines 和 Flow。 为了统一异步接口，通常会使用 callbackFlow 将底层回调转换成 Flow。 这个做法本身没有问题。 但有一个问题值得讨论：这段适配代码，为什么会出现在 ViewModel 中？ 如果只是为了将 Callbac">
+<meta property="og:type" content="article">
+<meta property="og:title" content="Android 架构设计：为什么不应该在 ViewModel 中使用 callbackFlow？">
+<meta property="og:url" content="https://rssbox.mhuig.top/rss/d94653f.html">
+<meta property="og:site_name" content="RSSBOX">
+<meta property="og:description" content="项目中，经常会遇到这样一种情况： 底层 SDK 提供了一套 Callback API，而我们在 Android 业务层使用的是 Kotlin Coroutines 和 Flow。 为了统一异步接口，通常会使用 callbackFlow 将底层回调转换成 Flow。 这个做法本身没有问题。 但有一个问题值得讨论：这段适配代码，为什么会出现在 ViewModel 中？ 如果只是为了将 Callbac">
+<meta property="og:locale" content="zh_CN">
+<meta property="article:published_time" content="2026-12-16T12:02:52.000Z">
+<meta property="article:modified_time" content="2026-12-16T12:02:52.000Z">
+<meta property="article:author" content="MHuiG">
+<meta property="article:tag" content="媒体">
+<meta property="article:tag" content="掘金">
+<meta name="twitter:card" content="summary_large_image">
+  
+  
+
+  <!-- feed -->
+  
+    <link rel="alternate" href="/atom.xml" title="RSSBOX" type="application/atom+xml">
+  
+
+  
+    
+<link rel="stylesheet" href="/css/main.css">
+
+  
+
+  
+
+  
+
+  
+
+
+  
+</head>
+
+<body>
+  
+
+
+
+
+  <div class="l_body" id="start">
+    <aside class="l_left" layout="post">
+    
+
+
+<header class="header">
+
+<div class="logo-wrap"><a class="avatar" target="_blank" rel="noopener" href="https://mhuig.top/"><div class="bg" style="opacity:0;background-image:url(https://static.mhuig.top/gh/cdn-x/placeholder@1.0.2/avatar/round/rainbow64@3x.webp);"></div><img no-lazy class="avatar" src="/avatar.png" onerror="javascript:this.classList.add('error');this.src='https://static.mhuig.top/gh/cdn-x/placeholder@1.0.1/image/2659360.svg';"></a><a class="title" href="/"><div class="main">RSSBOX</div><div class="sub normal cap">MHuiGのRSS订阅</div><div class="sub hover cap" style="opacity:0">rssbox.mhuig.top</div></a></div>
+<nav class="menu dis-select"><a class="nav-item active" href="/">RSS</a><a class="nav-item" target="_blank" rel="noopener" href="https://blog.mhuig.top/">博客</a><a class="nav-item" target="_blank" rel="noopener" href="https://mhuig.top/">关于</a></nav></header>
+
+<div class="widgets">
+
+<div class="widget-wrap single" id="toc"><div class="widget-header cap dis-select"><span class="name">本文目录</span></div><div class="widget-body fs14"><div class="doc-tree active"><ol class="toc"><li class="toc-item toc-level-2"><a class="toc-link"><span class="toc-text">一、callbackFlow 本质上是一个适配器</span></a></li><li class="toc-item toc-level-2"><a class="toc-link"><span class="toc-text">二、为什么不推荐在 ViewModel 中直接适配？</span></a></li><li class="toc-item toc-level-2"><a class="toc-link"><span class="toc-text">三、Data Layer 不是可选的装饰层</span></a></li><li class="toc-item toc-level-2"><a class="toc-link"><span class="toc-text">四、实际项目中应该怎么组织？</span></a><ol class="toc-child"><li class="toc-item toc-level-3"><a class="toc-link"><span class="toc-text">1. Domain：定义业务模型和 Repository 接口</span></a></li><li class="toc-item toc-level-3"><a class="toc-link"><span class="toc-text">2. Data Layer：适配底层 Callback</span></a></li><li class="toc-item toc-level-3"><a class="toc-link"><span class="toc-text">3. Presentation：ViewModel 负责 UI 状态</span></a></li></ol></li><li class="toc-item toc-level-2"><a class="toc-link"><span class="toc-text">五、不要混淆 callbackFlow、Flow 和 StateFlow</span></a></li><li class="toc-item toc-level-2"><a class="toc-link"><span class="toc-text">六、一次性 Callback 和持续性 Callback，要区别对待</span></a></li><li class="toc-item toc-level-2"><a class="toc-link"><span class="toc-text">七、几个容易被忽略的工程细节</span></a></li><li class="toc-item toc-level-2"><a class="toc-link"><span class="toc-text">总结</span></a></li></ol></div></div></div>
+
+
+</div>
+<footer class="footer dis-select"><div class="social-wrap"><a class="social" href="https://github.com/MHuiG" target="_blank" rel="external nofollow noopener noreferrer"><img class="lazy" src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAABGdBTUEAALGPC/xhBQAAADhlWElmTU0AKgAAAAgAAYdpAAQAAAABAAAAGgAAAAAAAqACAAQAAAABAAAAAaADAAQAAAABAAAAAQAAAADa6r/EAAAAC0lEQVQIHWNgAAIAAAUAAY27m/MAAAAASUVORK5CYII=" data-src="https://static.mhuig.top/gh/cdn-x/placeholder@1.0.3/social/08a41b181ce68.svg"></a><a class="social" href="https://music.163.com/#/user/home?id=63035382" target="_blank" rel="external nofollow noopener noreferrer"><img class="lazy" src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAABGdBTUEAALGPC/xhBQAAADhlWElmTU0AKgAAAAgAAYdpAAQAAAABAAAAGgAAAAAAAqACAAQAAAABAAAAAaADAAQAAAABAAAAAQAAAADa6r/EAAAAC0lEQVQIHWNgAAIAAAUAAY27m/MAAAAASUVORK5CYII=" data-src="https://static.mhuig.top/gh/cdn-x/placeholder@1.0.3/social/3845874.svg"></a><a class="social" href="/contact/" rel="noopener noreferrer"><img class="lazy" src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAABGdBTUEAALGPC/xhBQAAADhlWElmTU0AKgAAAAgAAYdpAAQAAAABAAAAGgAAAAAAAqACAAQAAAABAAAAAaADAAQAAAABAAAAAQAAAADa6r/EAAAAC0lEQVQIHWNgAAIAAAUAAY27m/MAAAAASUVORK5CYII=" data-src="https://static.mhuig.top/gh/cdn-x/placeholder@1.0.3/social/a1b00e20f425d.svg"></a></div></footer>
+
+    </aside>
+    <div class="l_main">
+      
+
+      
+
+
+<div class="bread-nav fs12"><div id="breadcrumb"><a class="cap breadcrumb" href="/">主页</a><span class="sep"></span><a class="cap breadcrumb" href="/">文章</a><span class="sep"></span><a class="cap breadcrumb-link" href="/categories/%E5%AA%92%E4%BD%93/">媒体</a> <span class="sep"></span> <a class="cap breadcrumb-link" href="/categories/%E5%AA%92%E4%BD%93/%E6%8E%98%E9%87%91/">掘金</a></div><div id="post-meta">发布于&nbsp;<time datetime="2026-12-16T12:02:52.000Z">2026-12-16</time></div></div>
+
+<article class="content md post">
+<h1 class="article-title"><span>Android 架构设计：为什么不应该在 ViewModel 中使用 callbackFlow？</span></h1>
+<div>
+<p>项目中，经常会遇到这样一种情况：</p>
+<p>底层 SDK 提供了一套 Callback API，而我们在 Android 业务层使用的是 Kotlin Coroutines 和 Flow。</p>
+<p>为了统一异步接口，通常会使用 <code>callbackFlow</code> 将底层回调转换成 Flow。</p>
+<p>这个做法本身没有问题。</p>
+<p>但有一个问题值得讨论：<strong>这段适配代码，为什么会出现在 ViewModel 中？</strong></p>
+<p>如果只是为了将 Callback 转换成 Flow，这件事究竟应该由谁负责？</p>
+<p>是 ViewModel，还是 Data Layer？</p>
+<p>我的观点很明确：</p>
+<p><strong>应该放在 Data Layer，而且 Data Layer 不应该省略。</strong></p>
+<p>Google 在 Modern Android Architecture 中明确推荐采用分层架构，将应用划分为 UI Layer 和 Data Layer，并通过 Repository 管理数据访问。对于复杂业务，要引入 Domain Layer。</p>
+<p>这意味着 Data Layer 并不是为了大型项目才引入的额外设计，而是现代 Android 应用架构中非常重要的基础层。</p>
+<p>我们需要理解的是：</p>
+<p><code>callbackFlow</code> 解决的是底层异步 API 的适配问题，而不是 UI 状态管理问题。</p>
+<p>既然它负责适配外部数据源，那么就应该在 Data Layer 完成，而不是让 ViewModel 直接面对底层 SDK 的实现细节。</p>
+<h2 data-id="heading-0">一、callbackFlow 本质上是一个适配器</h2>
+<p>假设项目中有一个位置服务，底层通过 Listener 持续返回位置变化。</p>
+<pre><code class="hljs language-kotlin" lang="kotlin"><span class="hljs-keyword">interface</span> <span class="hljs-title class_">LocationListener</span> &#123;
+    <span class="hljs-function"><span class="hljs-keyword">fun</span> <span class="hljs-title">onLocationChanged</span><span class="hljs-params">(location: <span class="hljs-type">Location</span>)</span></span>
+&#125;
+
+<p><span class="hljs-keyword">interface</span> <span class="hljs-title class_">LocationManager</span> &amp;#123;<br>    <span class="hljs-function"><span class="hljs-keyword">fun</span> <span class="hljs-title">registerListener</span><span class="hljs-params">(listener: <span class="hljs-type">LocationListener</span>)</span></span><br>    <span class="hljs-function"><span class="hljs-keyword">fun</span> <span class="hljs-title">unregisterListener</span><span class="hljs-params">(listener: <span class="hljs-type">LocationListener</span>)</span></span><br>&amp;#125;<br></p></code></pre><p></p>
+<p>这是一个典型的 Callback API。</p>
+<p>如果项目采用 Kotlin Flow，可以通过 <code>callbackFlow</code> 进行适配：</p>
+<pre><code class="hljs language-kotlin" lang="kotlin"><span class="hljs-function"><span class="hljs-keyword">fun</span> <span class="hljs-title">observeLocation</span><span class="hljs-params">()</span></span>: Flow&lt;Location&gt; = callbackFlow &#123;
+    <span class="hljs-keyword">val</span> listener = <span class="hljs-keyword">object</span> : LocationListener &#123;
+        <span class="hljs-keyword">override</span> <span class="hljs-function"><span class="hljs-keyword">fun</span> <span class="hljs-title">onLocationChanged</span><span class="hljs-params">(location: <span class="hljs-type">Location</span>)</span></span> &#123;
+            trySend(location)
+        &#125;
+    &#125;
+    locationManager.registerListener(listener)
+    awaitClose &#123;
+        locationManager.unregisterListener(listener)
+    &#125;
+&#125;
+</code></pre>
+<p>这段代码主要做了三件事：</p>
+<ul>
+<li>将 Callback 转换成 Flow。</li>
+<li>将监听器的注册与 Flow 的收集过程关联起来。</li>
+<li>在 Flow 结束时注销监听器，释放资源。</li>
+</ul>
+<p>这里真正值得关注的是 <code>awaitClose</code>。</p>
+<p>传统 Callback API 通常需要开发者自己管理监听器的生命周期。</p>
+<p>注册之后，什么时候注销、由谁注销，很容易成为遗漏的地方。</p>
+<p>而 <code>callbackFlow</code> 可以将这部分资源管理与 Flow 的生命周期关联起来。</p>
+<p>当 Flow 的收集结束或者被取消时，<code>awaitClose</code> 中的清理逻辑就会执行。</p>
+<p>所以，我更愿意把它看作一个适配器。</p>
+<p><strong>它负责把外部异步机制转换成项目内部统一的异步接口。</strong></p>
+<p>这些都是数据源适配时应该考虑的问题，而不是让 ViewModel 去处理这些底层细节。</p>
+<h2 data-id="heading-1">二、为什么不推荐在 ViewModel 中直接适配？</h2>
+<p>先看一种常见写法：</p>
+<pre><code class="hljs language-kotlin" lang="kotlin"><span class="hljs-keyword">class</span> <span class="hljs-title class_">LocationViewModel</span>(
+    <span class="hljs-keyword">private</span> <span class="hljs-keyword">val</span> locationManager: LocationManager
+) : ViewModel() &#123;
+
+<pre><code>&lt;span class=&quot;hljs-keyword&quot;&gt;val&lt;/span&gt; location = callbackFlow &amp;#123;
+
+    &lt;span class=&quot;hljs-keyword&quot;&gt;val&lt;/span&gt; listener = &lt;span class=&quot;hljs-keyword&quot;&gt;object&lt;/span&gt; : LocationListener &amp;#123;
+
+        &lt;span class=&quot;hljs-keyword&quot;&gt;override&lt;/span&gt; &lt;span class=&quot;hljs-function&quot;&gt;&lt;span class=&quot;hljs-keyword&quot;&gt;fun&lt;/span&gt; &lt;span class=&quot;hljs-title&quot;&gt;onLocationChanged&lt;/span&gt;&lt;span class=&quot;hljs-params&quot;&gt;(location: &lt;span class=&quot;hljs-type&quot;&gt;Location&lt;/span&gt;)&lt;/span&gt;&lt;/span&gt; &amp;#123;
+            trySend(location)
+        &amp;#125;
+    &amp;#125;
+
+    locationManager.registerListener(listener)
+
+    awaitClose &amp;#123;
+        locationManager.unregisterListener(listener)
+    &amp;#125;
+&amp;#125;
+</code></pre>
+<p>&amp;#125;<br></p></code></pre><p></p>
+<p>代码能够运行，功能也没有问题。</p>
+<p>但我不认可这种写法。</p>
+<p>因为 ViewModel 已经开始关心底层数据源的工作方式了：</p>
+<ul>
+<li>如何注册监听器？</li>
+<li>如何处理 SDK 回调？</li>
+<li>如何注销监听器？</li>
+<li>如何处理底层异常？</li>
+<li>如何管理底层资源？</li>
+<li>如何处理数据缓冲和重复订阅？</li>
+</ul>
+<p>这些事情本来就不应该成为 ViewModel 需要考虑的问题。</p>
+<p>ViewModel 更应该关心：</p>
+<ul>
+<li>UI 需要什么数据？</li>
+<li>如何组合多个数据源？</li>
+<li>如何将业务数据转换成 UI 状态？</li>
+<li>如何响应用户操作？</li>
+</ul>
+<p>至于数据是通过 Callback、Listener、数据库观察者，还是网络请求获取的，不应该影响 ViewModel 的业务逻辑。</p>
+<p>试想一下：</p>
+<p>如果今天底层 SDK 提供 Callback，明天更换成 RxJava，后天 SDK 直接提供 Flow，难道每次更换底层实现，都需要修改 ViewModel 吗？</p>
+<p>如果答案是肯定的，就说明底层技术实现已经渗透到了上层。</p>
+<p><strong>ViewModel 不应该知道底层是如何工作的，它只需要知道自己需要什么数据。</strong></p>
+<p>这也是为什么我们需要 Data Layer。</p>
+<h2 data-id="heading-2">三、Data Layer 不是可选的装饰层</h2>
+<p>这里我想特别强调一个观点。</p>
+<p>有些项目为了减少代码量，会直接在 ViewModel 中调用 SDK、执行网络请求，甚至直接访问数据库。</p>
+<p>理由通常是：</p>
+<p>项目不复杂，没有必要引入 Repository 和 Data Layer。</p>
+<p>但我认为，这种理解并不正确。</p>
+<p>Google 在 Modern Android Architecture 中推荐明确划分 UI Layer 和 Data Layer，并通过 Repository 作为数据访问的入口。</p>
+<p>Data Layer 是现代 Android 架构的重要组成部分。</p>
+<p>为什么？</p>
+<p>因为一个应用迟早需要面对外部数据源。</p>
+<p>这些数据源可能包括：</p>
+<ul>
+<li>Retrofit 网络接口。</li>
+<li>Room 数据库。</li>
+<li>DataStore 本地存储。</li>
+<li>第三方 SDK。</li>
+<li>Android Framework API。</li>
+<li>蓝牙 SDK。</li>
+<li>汽车平台 SDK。</li>
+</ul>
+<p>它们都有各自的技术实现和数据访问方式。</p>
+<p>如果没有 Data Layer，这些技术细节最终就会分散到 ViewModel，甚至直接进入 UI。</p>
+<p>随着项目复杂度增加，修改一个底层 SDK，可能就需要修改多个 ViewModel。</p>
+<p>这不是减少了复杂度，而是把原本应该集中管理的复杂度分散到了整个应用。</p>
+<p>从职责上看，三个层次应该是这样的。</p>
+<p><strong>Presentation Layer</strong></p>
+<p>负责界面展示和状态管理。</p>
+<p>ViewModel 从 Repository 获取业务数据，将其转换成 UI 可以消费的状态，并处理用户交互。</p>
+<p><strong>Domain Layer</strong></p>
+<p>负责业务规则和业务抽象。</p>
+<p>例如 UseCase、Repository Interface 和 Domain Model。</p>
+<p>它关心业务本身，不应该依赖具体 SDK，也不应该关心底层通过什么回调机制返回数据。</p>
+<p><strong>Data Layer</strong></p>
+<p>负责数据访问、数据转换和外部数据源适配。</p>
+<p>例如网络请求、数据库访问、本地存储、第三方 SDK、Android Framework API，以及 Callback 到 Flow 的转换。</p>
+<p>整体依赖关系如下：</p>
+<pre><code class="hljs language-yaml" lang="yaml"><span class="hljs-string">Presentation</span> <span class="hljs-string">Layer</span>
+        <span class="hljs-string">|
+        v
+</span>    <span class="hljs-string">ViewModel</span>
+        <span class="hljs-string">|
+        v
+</span>    <span class="hljs-string">UseCase</span>
+        <span class="hljs-string">|
+        v
+</span> <span class="hljs-string">Repository</span> <span class="hljs-string">Interface</span>
+        <span class="hljs-string">^</span>
+        <span class="hljs-string">|
+ Repository Implementation
+        |
+        v
+    Data Layer
+        |
+        v
+    DataSource
+        |
+        v
+   callbackFlow
+        |
+        v
+    SDK Callback
+</span></code></pre>
+<h2 data-id="heading-3">四、实际项目中应该怎么组织？</h2>
+<p>我更倾向于将 Callback 到 Flow 的转换放在 Data Layer。</p>
+<p>下面通过一个完整的例子说明。</p>
+<p>假设底层 SDK 返回的是 Android Framework 的 Location。</p>
+<p>我们不希望 Domain Layer 直接依赖 Android 的 Location 类型，因此先定义自己的领域模型。</p>
+<h3 data-id="heading-4">1. Domain：定义业务模型和 Repository 接口</h3>
+<pre><code class="hljs language-kotlin" lang="kotlin"><span class="hljs-keyword">data</span> <span class="hljs-keyword">class</span> <span class="hljs-title class_">UserLocation</span>(
+    <span class="hljs-keyword">val</span> latitude: <span class="hljs-built_in">Double</span>,
+    <span class="hljs-keyword">val</span> longitude: <span class="hljs-built_in">Double</span>
+)
+
+<p><span class="hljs-keyword">interface</span> <span class="hljs-title class_">LocationRepository</span> &amp;#123;</p>
+<pre><code>&lt;span class=&quot;hljs-function&quot;&gt;&lt;span class=&quot;hljs-keyword&quot;&gt;fun&lt;/span&gt; &lt;span class=&quot;hljs-title&quot;&gt;observeLocation&lt;/span&gt;&lt;span class=&quot;hljs-params&quot;&gt;()&lt;/span&gt;&lt;/span&gt;: Flow&amp;lt;UserLocation&amp;gt;
+</code></pre>
+<p>&amp;#125;<br></p></code></pre><p></p>
+<p>Repository 接口属于 Domain Layer。</p>
+<p>它定义业务需要什么数据，而不是规定底层必须使用什么 SDK。</p>
+<p>Domain Layer 不需要知道底层使用的是 LocationManager、第三方定位 SDK，还是其他实现。</p>
+<h3 data-id="heading-5">2. Data Layer：适配底层 Callback</h3>
+<p>首先定义 DataSource：</p>
+<pre><code class="hljs language-kotlin" lang="kotlin"><span class="hljs-keyword">class</span> <span class="hljs-title class_">LocationDataSource</span>(
+    <span class="hljs-keyword">private</span> <span class="hljs-keyword">val</span> locationManager: LocationManager
+) &#123;
+
+<pre><code>&lt;span class=&quot;hljs-function&quot;&gt;&lt;span class=&quot;hljs-keyword&quot;&gt;fun&lt;/span&gt; &lt;span class=&quot;hljs-title&quot;&gt;observeLocation&lt;/span&gt;&lt;span class=&quot;hljs-params&quot;&gt;()&lt;/span&gt;&lt;/span&gt;: Flow&amp;lt;Location&amp;gt; = callbackFlow &amp;#123;
+
+    &lt;span class=&quot;hljs-keyword&quot;&gt;val&lt;/span&gt; listener = &lt;span class=&quot;hljs-keyword&quot;&gt;object&lt;/span&gt; : LocationListener &amp;#123;
+
+        &lt;span class=&quot;hljs-keyword&quot;&gt;override&lt;/span&gt; &lt;span class=&quot;hljs-function&quot;&gt;&lt;span class=&quot;hljs-keyword&quot;&gt;fun&lt;/span&gt; &lt;span class=&quot;hljs-title&quot;&gt;onLocationChanged&lt;/span&gt;&lt;span class=&quot;hljs-params&quot;&gt;(location: &lt;span class=&quot;hljs-type&quot;&gt;Location&lt;/span&gt;)&lt;/span&gt;&lt;/span&gt; &amp;#123;
+            trySend(location)
+        &amp;#125;
+    &amp;#125;
+
+    locationManager.registerListener(listener)
+
+    awaitClose &amp;#123;
+        locationManager.unregisterListener(listener)
+    &amp;#125;
+&amp;#125;
+</code></pre>
+<p>&amp;#125;<br></p></code></pre><p></p>
+<p>DataSource 直接与底层 SDK 打交道。</p>
+<p>无论 SDK 使用 Callback、Listener，还是其他异步机制，都可以在这里完成适配。</p>
+<p>接下来实现 Repository：</p>
+<pre><code class="hljs language-kotlin" lang="kotlin"><span class="hljs-keyword">class</span> <span class="hljs-title class_">LocationRepositoryImpl</span>(
+    <span class="hljs-keyword">private</span> <span class="hljs-keyword">val</span> dataSource: LocationDataSource
+) : LocationRepository &#123;
+
+<pre><code>&lt;span class=&quot;hljs-keyword&quot;&gt;override&lt;/span&gt; &lt;span class=&quot;hljs-function&quot;&gt;&lt;span class=&quot;hljs-keyword&quot;&gt;fun&lt;/span&gt; &lt;span class=&quot;hljs-title&quot;&gt;observeLocation&lt;/span&gt;&lt;span class=&quot;hljs-params&quot;&gt;()&lt;/span&gt;&lt;/span&gt;: Flow&amp;lt;UserLocation&amp;gt; &amp;#123;
+    &lt;span class=&quot;hljs-keyword&quot;&gt;return&lt;/span&gt; dataSource.observeLocation()
+        .map &amp;#123; location -&amp;gt;
+            UserLocation(
+                latitude = location.latitude,
+                longitude = location.longitude
+            )
+        &amp;#125;
+&amp;#125;
+</code></pre>
+<p>&amp;#125;<br></p></code></pre><p></p>
+<p>这里做了两件事情：</p>
+<ol>
+<li>获取 DataSource 提供的 Flow。</li>
+<li>将 Android Framework 的 Location 转换成 Domain Model。</li>
+</ol>
+<p>这样，外部 SDK 的数据类型也被限制在 Data Layer 内部。</p>
+<p>Repository 对上层提供的是统一的数据访问接口。</p>
+<p>如果需要组合多个数据源、进行数据转换或者异常映射，也可以在 Repository 中完成。</p>
+<p>当然，DataSource 是否单独存在，应该由实际的数据访问复杂度决定。</p>
+<p>如果只有一个简单的数据源，Repository 直接适配也可以。</p>
+<p>但不能因为不需要单独的 DataSource，就认为可以省略 Data Layer。</p>
+<p><strong>Data Layer 是架构职责，DataSource 是一种具体实现方式，两者不是一回事。</strong></p>
+<h3 data-id="heading-6">3. Presentation：ViewModel 负责 UI 状态</h3>
+<pre><code class="hljs language-kotlin" lang="kotlin"><span class="hljs-keyword">data</span> <span class="hljs-keyword">class</span> <span class="hljs-title class_">LocationUiState</span>(
+    <span class="hljs-keyword">val</span> latitude: <span class="hljs-built_in">Double</span> = <span class="hljs-number">0.0</span>,
+    <span class="hljs-keyword">val</span> longitude: <span class="hljs-built_in">Double</span> = <span class="hljs-number">0.0</span>,
+    <span class="hljs-keyword">val</span> isLoading: <span class="hljs-built_in">Boolean</span> = <span class="hljs-literal">true</span>
+)
+</code></pre>
+<p>ViewModel：</p>
+<pre><code class="hljs language-ini" lang="ini">class LocationViewModel(
+    repository: LocationRepository
+) : ViewModel() &#123;
+
+<pre><code>val uiState: StateFlow&amp;lt;LocationUiState&amp;gt; =
+    repository.observeLocation()
+        .map &amp;#123; location -&amp;gt;
+            LocationUiState(
+                &lt;span class=&quot;hljs-attr&quot;&gt;latitude&lt;/span&gt; = location.latitude,
+                &lt;span class=&quot;hljs-attr&quot;&gt;longitude&lt;/span&gt; = location.longitude,
+                &lt;span class=&quot;hljs-attr&quot;&gt;isLoading&lt;/span&gt; = &lt;span class=&quot;hljs-literal&quot;&gt;false&lt;/span&gt;
+            )
+        &amp;#125;
+        .stateIn(
+            &lt;span class=&quot;hljs-attr&quot;&gt;scope&lt;/span&gt; = viewModelScope,
+            &lt;span class=&quot;hljs-attr&quot;&gt;started&lt;/span&gt; = SharingStarted.WhileSubscribed(&lt;span class=&quot;hljs-number&quot;&gt;5000&lt;/span&gt;),
+            &lt;span class=&quot;hljs-attr&quot;&gt;initialValue&lt;/span&gt; = LocationUiState()
+        )
+</code></pre>
+<p>&amp;#125;<br></p></code></pre><p></p>
+<p>现在 ViewModel 不需要知道：</p>
+<ul>
+<li>底层 SDK 是什么。</li>
+<li>监听器如何注册。</li>
+<li>监听器如何注销。</li>
+<li>Callback 如何转换成 Flow。</li>
+<li>SDK 使用什么数据模型。</li>
+</ul>
+<p>它只需要关注如何将业务数据转换成 UI 可以消费的状态。</p>
+<p>整个过程就变得很自然：</p>
+<pre><code class="hljs language-yaml" lang="yaml"><span class="hljs-string">SDK</span> <span class="hljs-string">Callback</span>
+      <span class="hljs-string">|
+      v
+</span> <span class="hljs-string">callbackFlow</span>
+      <span class="hljs-string">|
+      v
+</span> <span class="hljs-string">LocationDataSource</span>
+      <span class="hljs-string">|
+      v
+</span> <span class="hljs-string">LocationRepository</span>
+      <span class="hljs-string">|
+      v
+</span>  <span class="hljs-string">UserLocation</span>
+      <span class="hljs-string">|
+      v
+</span>  <span class="hljs-string">ViewModel</span>
+      <span class="hljs-string">|
+      v
+</span> <span class="hljs-string">StateFlow&lt;UiState&gt;</span>
+      <span class="hljs-string">|
+      v
+      UI
+</span></code></pre>
+<p>这才是我认为合理的职责划分。</p>
+<h2 data-id="heading-7">五、不要混淆 callbackFlow、Flow 和 StateFlow</h2>
+<p>既然 ViewModel 最终需要向 UI 暴露 StateFlow，是不是应该直接使用 callbackFlow？</p>
+<p>当然不是。</p>
+<p>它们解决的是不同层面的问题。</p>
+<table><thead><tr><th>API</th><th>主要职责</th></tr></thead><tbody><tr><td>callbackFlow</td><td>将 Callback API 转换成 Flow</td></tr><tr><td>Flow</td><td>描述异步数据流</td></tr><tr><td>StateFlow</td><td>持有当前状态并向订阅者分发最新值</td></tr><tr><td>SharedFlow</td><td>向多个订阅者广播数据或事件</td></tr></tbody></table>
+<p>它们不是相互替代的关系。</p>
+<p>一个比较自然的数据流转过程是：</p>
+<pre><code class="hljs language-yaml" lang="yaml"><span class="hljs-string">SDK</span> <span class="hljs-string">Callback</span>
+      <span class="hljs-string">|
+      v
+</span> <span class="hljs-string">callbackFlow</span>
+      <span class="hljs-string">|
+      v
+</span> <span class="hljs-string">Repository</span> <span class="hljs-string">Flow</span>
+      <span class="hljs-string">|
+      v
+</span>  <span class="hljs-string">ViewModel</span>
+      <span class="hljs-string">|
+      v
+</span> <span class="hljs-string">StateFlow&lt;UiState&gt;</span>
+      <span class="hljs-string">|
+      v
+      UI
+</span></code></pre>
+<p>底层负责适配，上层负责状态管理。</p>
+<p>不要为了使用 Flow，把所有异步逻辑都放进 callbackFlow。</p>
+<p>也不要为了向 UI 暴露 StateFlow，就把底层监听器的注册和注销写进 ViewModel。</p>
+<p>另外，如果多个上层订阅者需要共享同一个底层监听器，也要考虑 Flow 的冷流特性。</p>
+<p>可以在合适的生命周期所有者中使用 <code>shareIn</code> 或 <code>stateIn</code>，避免每个订阅者都重复注册底层监听器。</p>
+<p>但要注意，是否共享、共享多久、何时停止监听，都应该根据业务生命周期决定，而不是机械地添加一个 <code>shareIn</code>。</p>
+<h2 data-id="heading-8">六、一次性 Callback 和持续性 Callback，要区别对待</h2>
+<p>一个细节值得说一下。</p>
+<p>并不是所有 Callback 都适合使用 <code>callbackFlow</code>。</p>
+<p>根据底层 API 的行为，通常可以分成几类：</p>
+<table><thead><tr><th>底层 API 类型</th><th>推荐方案</th></tr></thead><tbody><tr><td>一次性 Callback</td><td><code>suspendCancellableCoroutine</code></td></tr><tr><td>持续性 Callback</td><td><code>callbackFlow</code></td></tr><tr><td>已经提供 Flow</td><td>直接使用 Flow</td></tr><tr><td>数据库持续观察</td><td>使用 DAO 提供的 Flow</td></tr></tbody></table>
+<p>例如，一次性异步请求：</p>
+<pre><code class="hljs language-ini" lang="ini">suspend fun getUser(): <span class="hljs-attr">User</span> =
+    suspendCancellableCoroutine &#123; continuation -&gt;
+        val <span class="hljs-attr">request</span> = api.getUser(
+            <span class="hljs-attr">onSuccess</span> = &#123; user -&gt;
+                continuation.tryResume(user)?.let &#123;
+                    continuation.completeResume(it)
+                &#125;
+            &#125;,
+            <span class="hljs-attr">onFailure</span> = &#123; error -&gt;
+                continuation.tryResumeWithException(error)?.let &#123;
+                    continuation.completeResume(it)
+                &#125;
+            &#125;
+        )
+
+<pre><code>    continuation.invokeOnCancellation &amp;#123;
+        request.cancel()
+    &amp;#125;
+&amp;#125;
+</code></pre>
+<p></p></code></pre><p></p>
+<p>这里假设底层请求提供了 <code>cancel()</code> 能力。</p>
+<p>使用 <code>tryResume</code> 和 <code>tryResumeWithException</code>，可以避免重复回调导致 continuation 被重复恢复。</p>
+<p>实际封装还需要根据 SDK 的接口处理取消竞态，以及请求创建和取消之间的时序问题。</p>
+<p>而对于持续性监听：</p>
+<pre><code class="hljs language-kotlin" lang="kotlin"><span class="hljs-function"><span class="hljs-keyword">fun</span> <span class="hljs-title">observeEvents</span><span class="hljs-params">()</span></span>: Flow&lt;Event&gt; = callbackFlow &#123;
+    <span class="hljs-keyword">val</span> listener = <span class="hljs-keyword">object</span> : EventListener &#123;
+        <span class="hljs-keyword">override</span> <span class="hljs-function"><span class="hljs-keyword">fun</span> <span class="hljs-title">onEvent</span><span class="hljs-params">(event: <span class="hljs-type">Event</span>)</span></span> &#123;
+            trySend(event)
+        &#125;
+    &#125;
+    api.registerListener(listener)
+    awaitClose &#123;
+        api.unregisterListener(listener)
+    &#125;
+&#125;
+</code></pre>
+<p>两者不要混用。</p>
+<p>一次性 Callback，本质上是等待一次异步结果。</p>
+<p>持续性 Callback，本质上是持续接收异步事件。</p>
+<p>选择合适的协程 API，事情反而会简单很多。</p>
+<p>还有一点需要强调：</p>
+<p>如果底层 API 不支持取消，那么取消协程只能停止等待结果，并不意味着底层请求一定停止执行。</p>
+<p><strong>协程取消能力与底层资源取消能力，需要在适配层正确衔接。</strong></p>
+<h2 data-id="heading-9">七、几个容易被忽略的工程细节</h2>
+<p>真正把 Callback 转换成 Flow，并不意味着工作就结束了。</p>
+<p>在实际项目中，我认为至少还需要关注下面几个问题。</p>
+<p><strong>1. 监听器的生命周期</strong></p>
+<p>注册和注销必须成对出现。</p>
+<p><code>awaitClose</code> 是处理持续性 Callback 资源释放的重要机制，不要只注册而忘记注销。</p>
+<p><strong>2. 多个订阅者的问题</strong></p>
+<p><code>callbackFlow</code> 默认是冷流。</p>
+<p>每次独立收集都可能重新注册监听器。</p>
+<p>如果底层 SDK 不允许重复注册，或者重复注册成本很高，就需要考虑共享数据流。</p>
+<p><strong>3. 缓冲策略</strong></p>
+<p><code>trySend</code> 不会挂起等待消费者。</p>
+<p>如果生产速度超过消费速度，需要根据业务决定缓冲策略。</p>
+<p>位置、传感器等数据可能只关心最新值；消息和交易事件则需要保证数据不被随意丢弃。</p>
+<p><strong>4. 异常传播</strong></p>
+<p>底层 SDK 可能在注册监听器时直接抛出异常，也可能通过 Callback 返回错误。</p>
+<p>Data Layer 应该负责将这些底层异常转换成项目约定的异常或错误类型。</p>
+<p>不要随意吞掉异常，也不要把底层 SDK 的异常类型直接暴露给 UI。</p>
+<p><strong>5. 数据模型隔离</strong></p>
+<p>不要让第三方 SDK 的数据类型直接进入 Domain Layer。</p>
+<p>Data Layer 应该完成必要的数据转换，让上层依赖自己的业务模型。</p>
+<p>这些细节共同决定了一个适配器是否真正可靠。</p>
+<h2 data-id="heading-10">总结</h2>
+<p>我一直认为，采用 Kotlin Coroutines 和 Flow，并不意味着把所有异步操作都搬到 ViewModel。</p>
+<p>恰恰相反，越是全面采用协程，越应该明确各层的职责边界。</p>
+<p>Google 推荐的现代 Android 分层架构，并不是为了让项目多出几个模块、多出几个类，而是为了让不同职责有明确的归属。</p>
+<p><strong>Data Layer 负责数据访问、底层异步适配、数据转换和资源管理。</strong></p>
+<p><strong>Domain Layer 负责业务规则、业务模型和业务抽象。</strong></p>
+<p><strong>Presentation Layer 负责业务数据组织和 UI 状态管理。</strong></p>
+<p><strong>UI 负责消费状态和响应交互。</strong></p>
+<p><code>callbackFlow</code> 是一个很有价值的 API，但它不是 ViewModel 处理底层数据的万能工具。</p>
+<p>如果一件事情本来属于 Data Layer，就不应该仅仅因为 ViewModel 也能做，就把它放到 ViewModel 中。</p>
+<p>同样，也不要因为项目暂时不复杂，就把 Data Layer 省略掉，让 ViewModel 直接承担数据访问和外部技术适配的职责。</p>
+<p>最后，我想用一句话结束这篇文章：</p>
+<p><strong>不要把底层技术实现带到上层，再让上层负责消化它。应该在 Data Layer 完成适配，让上层始终面对稳定、统一的业务抽象。</strong></p>
+<p>这才是现代 Android 架构真正应该关注的事情。</p>
+</div>
+
+<div>
+<div class="tag-plugin link dis-select"><a class="link-card plain" title="Android 架构设计：为什么不应该在 ViewModel 中使用 callbackFlow？" href="https://juejin.cn/post/7719739736210620416" target="_blank" rel="external nofollow noopener noreferrer"><div class="left"><span class="title">Android 架构设计：为什么不应该在 ViewModel 中使用 callbackFlow？</span><span class="desc fs12">https://juejin.cn/post/7719739736210620416</span></div><div class="right"><div class="lazy img" data-bg="https://static.mhuig.top/gh/cdn-x/placeholder@1.0.1/link/8f277b4ee0ecd.svg"></div></div></a></div>
+</div>
+
+
+
+<div class="article-footer reveal fs14"><section id="license"><div class="header"><span>许可协议</span></div><div class="body"><p>本文采用 <a target="_blank" rel="external nofollow noopener noreferrer" href="https://github.com/me-shaon/GLWTPL/blob/master/translations/LICENSE_zh-CN">GLWT（Good Luck With That，祝你好运）公共许可证</a> 许可协议。</p>
+</div></section></div>
+
+</article>
+
+<div class="related-wrap reveal" id="read-next"><section class="header cap theme"><span>接下来阅读</span></section><section class="body fs14"><a id="next" href="/rss/d4f10fc5.html">How to Use Evals to Make GitHub Copilot More Effective<span class="note">较早</span></a><div class="line"></div><a id="prev" href="/rss/57e61e7e.html">Hugging Face Memo Series<span class="note">较新</span></a></section></div>
+
+
+<div class="related-wrap reveal" id="related-posts">
+    <section class="header">
+      <div class="title cap theme">您可能感兴趣的文章</div>
+    </section>
+    <section class="body">
+    <div class="related-posts"><a class="item" href="/rss/ca6cbd1a.html" title="2026 JueJinXLab 年度大会｜AI 带来的新生意，12·26 深圳见"><div class="img"><img class="lazy" src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAABGdBTUEAALGPC/xhBQAAADhlWElmTU0AKgAAAAgAAYdpAAQAAAABAAAAGgAAAAAAAqACAAQAAAABAAAAAaADAAQAAAABAAAAAQAAAADa6r/EAAAAC0lEQVQIHWNgAAIAAAUAAY27m/MAAAAASUVORK5CYII=" data-src="https://cors.mhuig.top/?r=https://juejin.cn&url=https://p6-xtjj-sign.byteimg.com/tos-cn-i-73owjymdk6/1191335a9249445f8530841fcb251b23~tplv-73owjymdk6-jj-mark-v1:0:0:0:0:5o6Y6YeR5oqA5pyv56S-5Yy6IEAg5o6Y6YeR6YWx:q75.awebp?rk3s=f64ab15b&x-expires=1797838849&x-signature=a6tsfstBwp2v2eFsv7vPv4D2%2B7k%3D"></div><span class="title">2026 JueJinXLab 年度大会｜AI 带来的新生意，12·26 深圳见</span></a><a class="item" href="/rss/a07323c8.html" title="AIX 把工具链从 Rust 换成 MoonBit，Wasm 体积降 90.6%"><div class="img"><img class="lazy" src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAABGdBTUEAALGPC/xhBQAAADhlWElmTU0AKgAAAAgAAYdpAAQAAAABAAAAGgAAAAAAAqACAAQAAAABAAAAAaADAAQAAAABAAAAAQAAAADa6r/EAAAAC0lEQVQIHWNgAAIAAAUAAY27m/MAAAAASUVORK5CYII=" data-src="https://cors.mhuig.top/?r=https://juejin.cn&url=https://p6-xtjj-sign.byteimg.com/tos-cn-i-73owjymdk6/4361809440c646899c33047677c41888~tplv-73owjymdk6-jj-mark-v1:0:0:0:0:5o6Y6YeR5oqA5pyv56S-5Yy6IEAg5YmN56uv5LmL6JmO6ZmI6ZqP5piT:q75.awebp?rk3s=f64ab15b&x-expires=1798132457&x-signature=4tfe0PHT7aectnQaWKZ0wgr5nMc%3D"></div><span class="title">AIX 把工具链从 Rust 换成 MoonBit，Wasm 体积降 90.6%</span></a><a class="item" href="/rss/7b5048de.html" title="Bun 1.5 发布：TypeScript 能编译成原生程序，启动快 4.7 倍"><div class="img"><img class="lazy" src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAABGdBTUEAALGPC/xhBQAAADhlWElmTU0AKgAAAAgAAYdpAAQAAAABAAAAGgAAAAAAAqACAAQAAAABAAAAAaADAAQAAAABAAAAAQAAAADa6r/EAAAAC0lEQVQIHWNgAAIAAAUAAY27m/MAAAAASUVORK5CYII=" data-src="https://cors.mhuig.top/?r=https://juejin.cn&url=https://p9-xtjj-sign.byteimg.com/tos-cn-i-73owjymdk6/30d28742a7ea408fb16046b666acd9f5~tplv-73owjymdk6-jj-mark-v1:0:0:0:0:5o6Y6YeR5oqA5pyv56S-5Yy6IEAg5YmN56uv5LmL6JmO6ZmI6ZqP5piT:q75.awebp?rk3s=f64ab15b&x-expires=1798289370&x-signature=sLKW%2Fw20nAGTOxYxRlG4Bm6x%2B3k%3D"></div><span class="title">Bun 1.5 发布：TypeScript 能编译成原生程序，启动快 4.7 倍</span></a><a class="item" href="/rss/1bfbf4ff.html" title="MoonBit 黑客松一等奖 12,000 元的项目到底做了个什么事？"><div class="img"><img class="lazy" src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAABGdBTUEAALGPC/xhBQAAADhlWElmTU0AKgAAAAgAAYdpAAQAAAABAAAAGgAAAAAAAqACAAQAAAABAAAAAaADAAQAAAABAAAAAQAAAADa6r/EAAAAC0lEQVQIHWNgAAIAAAUAAY27m/MAAAAASUVORK5CYII=" data-src="https://cors.mhuig.top/?r=https://juejin.cn&url=https://p6-xtjj-sign.byteimg.com/tos-cn-i-73owjymdk6/f1ab5b48a4ea4d7c819799f113a9f986~tplv-73owjymdk6-jj-mark-v1:0:0:0:0:5o6Y6YeR5oqA5pyv56S-5Yy6IEAg5YmN56uv5LmL6JmO6ZmI6ZqP5piT:q75.awebp?rk3s=f64ab15b&x-expires=1798285932&x-signature=kSEpHuykpAfHCpLidrJMbFH6sgQ%3D"></div><span class="title">MoonBit 黑客松一等奖 12,000 元的项目到底做了个什么事？</span></a><a class="item" href="/rss/909df1e0.html" title="TypeScript 创始人使用 MoonBit 实现黎曼猜想证明器"><div class="img"><img class="lazy" src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAABGdBTUEAALGPC/xhBQAAADhlWElmTU0AKgAAAAgAAYdpAAQAAAABAAAAGgAAAAAAAqACAAQAAAABAAAAAaADAAQAAAABAAAAAQAAAADa6r/EAAAAC0lEQVQIHWNgAAIAAAUAAY27m/MAAAAASUVORK5CYII=" data-src="https://cors.mhuig.top/?r=https://juejin.cn&url=https://p9-xtjj-sign.byteimg.com/tos-cn-i-73owjymdk6/5ec10a4cf9144459b9a55fc4d13dd1ab~tplv-73owjymdk6-jj-mark-v1:0:0:0:0:5o6Y6YeR5oqA5pyv56S-5Yy6IEAg5YmN56uv5LmL6JmO6ZmI6ZqP5piT:q75.awebp?rk3s=f64ab15b&x-expires=1798178383&x-signature=ckoUZOp0XtPSH9IF6Zsq1ROWDag%3D"></div><span class="title">TypeScript 创始人使用 MoonBit 实现黎曼猜想证明器</span></a><a class="item" href="/rss/4e4ec973.html" title="关于掘金 Web 端首页内容分类调整的公告"><div class="img"><img class="lazy" src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAABGdBTUEAALGPC/xhBQAAADhlWElmTU0AKgAAAAgAAYdpAAQAAAABAAAAGgAAAAAAAqACAAQAAAABAAAAAaADAAQAAAABAAAAAQAAAADa6r/EAAAAC0lEQVQIHWNgAAIAAAUAAY27m/MAAAAASUVORK5CYII=" data-src="https://cors.mhuig.top/?r=https://juejin.cn&url=https://p6-xtjj-sign.byteimg.com/tos-cn-i-73owjymdk6/0c55ba6ce2ab4883a49b88debe06c926~tplv-73owjymdk6-jj-mark-v1:0:0:0:0:5o6Y6YeR5oqA5pyv56S-5Yy6IEAg5o6Y6YeR6YWx:q75.awebp?rk3s=f64ab15b&x-expires=1798202229&x-signature=VErCq5cEG8ZTMkyfAbx3hZsQhUY%3D"></div><span class="title">关于掘金 Web 端首页内容分类调整的公告</span></a><a class="item" href="/rss/78f4108.html" title="写了这么多年程序，原来你的Python程序退出得一点也不优雅！"><div class="img"><img class="lazy" src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAABGdBTUEAALGPC/xhBQAAADhlWElmTU0AKgAAAAgAAYdpAAQAAAABAAAAGgAAAAAAAqACAAQAAAABAAAAAaADAAQAAAABAAAAAQAAAADa6r/EAAAAC0lEQVQIHWNgAAIAAAUAAY27m/MAAAAASUVORK5CYII=" data-src="https://picsum.photos/400/300?random=3132"></div><span class="title">写了这么多年程序，原来你的Python程序退出得一点也不优雅！</span></a><a class="item" href="/rss/4c2ca501.html" title="单智能体就能搞定的事，为什么要做多智能体拆分？"><div class="img"><img class="lazy" src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAABGdBTUEAALGPC/xhBQAAADhlWElmTU0AKgAAAAgAAYdpAAQAAAABAAAAGgAAAAAAAqACAAQAAAABAAAAAaADAAQAAAABAAAAAQAAAADa6r/EAAAAC0lEQVQIHWNgAAIAAAUAAY27m/MAAAAASUVORK5CYII=" data-src="https://cors.mhuig.top/?r=https://juejin.cn&url=https://p9-xtjj-sign.byteimg.com/tos-cn-i-73owjymdk6/11a774a4219241829ad41e8723b3ee13~tplv-73owjymdk6-jj-mark-v1:0:0:0:0:5o6Y6YeR5oqA5pyv56S-5Yy6IEAgQmFpaGFpX0lEUA==:q75.awebp?rk3s=f64ab15b&x-expires=1798161964&x-signature=fDb9hKJ6pVkerwnhEiPdBFLU5a4%3D"></div><span class="title">单智能体就能搞定的事，为什么要做多智能体拆分？</span></a><a class="item" href="/rss/2f8de4f3.html" title="如何搭建智能体成倍放大工作效能？只需七步"><div class="img"><img class="lazy" src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAABGdBTUEAALGPC/xhBQAAADhlWElmTU0AKgAAAAgAAYdpAAQAAAABAAAAGgAAAAAAAqACAAQAAAABAAAAAaADAAQAAAABAAAAAQAAAADa6r/EAAAAC0lEQVQIHWNgAAIAAAUAAY27m/MAAAAASUVORK5CYII=" data-src="https://cors.mhuig.top/?r=https://juejin.cn&url=https://p3-xtjj-sign.byteimg.com/tos-cn-i-73owjymdk6/1479083d2d514102b60da2ac9fa7c73f~tplv-73owjymdk6-jj-mark-v1:0:0:0:0:5o6Y6YeR5oqA5pyv56S-5Yy6IEAgQmFpaGFpX0lEUA==:q75.awebp?rk3s=f64ab15b&x-expires=1798165333&x-signature=ToRz%2F0UEReRUGju%2Bh7Ilmusi%2BGk%3D"></div><span class="title">如何搭建智能体成倍放大工作效能？只需七步</span></a><a class="item" href="/rss/d90e49a5.html" title="时下热门的“FDE”究竟是个什么岗位？居然能分成 7 种不同类型？"><div class="img"><img class="lazy" src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAABGdBTUEAALGPC/xhBQAAADhlWElmTU0AKgAAAAgAAYdpAAQAAAABAAAAGgAAAAAAAqACAAQAAAABAAAAAaADAAQAAAABAAAAAQAAAADa6r/EAAAAC0lEQVQIHWNgAAIAAAUAAY27m/MAAAAASUVORK5CYII=" data-src="https://cors.mhuig.top/?r=https://juejin.cn&url=https://p3-xtjj-sign.byteimg.com/tos-cn-i-73owjymdk6/e161625fe0c245b982db94c2f70c5adb~tplv-73owjymdk6-jj-mark-v1:0:0:0:0:5o6Y6YeR5oqA5pyv56S-5Yy6IEAgQmFpaGFpX0lEUA==:q75.awebp?rk3s=f64ab15b&x-expires=1797992517&x-signature=jM%2FLltoISdhB%2FvEdsi%2FtAdUsg1E%3D"></div><span class="title">时下热门的“FDE”究竟是个什么岗位？居然能分成 7 种不同类型？</span></a><a class="item" href="/rss/28f3d4e7.html" title="看完 Manus 团队北大分享：记录几个关于 Agent 架构与产品设计的思考"><div class="img"><img class="lazy" src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAABGdBTUEAALGPC/xhBQAAADhlWElmTU0AKgAAAAgAAYdpAAQAAAABAAAAGgAAAAAAAqACAAQAAAABAAAAAaADAAQAAAABAAAAAQAAAADa6r/EAAAAC0lEQVQIHWNgAAIAAAUAAY27m/MAAAAASUVORK5CYII=" data-src="https://cors.mhuig.top/?r=https://juejin.cn&url=https://p9-xtjj-sign.byteimg.com/tos-cn-i-73owjymdk6/f10e67b5bb574d31b072a28b8efc7395~tplv-73owjymdk6-jj-mark-v1:0:0:0:0:5o6Y6YeR5oqA5pyv56S-5Yy6IEAgdGVjaF96amY=:q75.awebp?rk3s=f64ab15b&x-expires=1798305173&x-signature=RoMJGELYllAiA%2FwcQiz%2BhrT1vQ8%3D"></div><span class="title">看完 Manus 团队北大分享：记录几个关于 Agent 架构与产品设计的思考</span></a><a class="item" href="/rss/fb747c1d.html" title="绕过Python的import——你能行么？"><div class="img"><img class="lazy" src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAABGdBTUEAALGPC/xhBQAAADhlWElmTU0AKgAAAAgAAYdpAAQAAAABAAAAGgAAAAAAAqACAAQAAAABAAAAAaADAAQAAAABAAAAAQAAAADa6r/EAAAAC0lEQVQIHWNgAAIAAAUAAY27m/MAAAAASUVORK5CYII=" data-src="https://picsum.photos/400/300?random=5422"></div><span class="title">绕过Python的import——你能行么？</span></a><a class="item" href="/rss/5090512c.html" title="视野修炼第140期 | 给窗口上堆点雪"><div class="img"><img class="lazy" src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAABGdBTUEAALGPC/xhBQAAADhlWElmTU0AKgAAAAgAAYdpAAQAAAABAAAAGgAAAAAAAqACAAQAAAABAAAAAaADAAQAAAABAAAAAQAAAADa6r/EAAAAC0lEQVQIHWNgAAIAAAUAAY27m/MAAAAASUVORK5CYII=" data-src="https://cors.mhuig.top/?r=https://juejin.cn&url=https://p3-xtjj-sign.byteimg.com/tos-cn-i-73owjymdk6/d06bb2658a5a48bab6c4a116e53727ea~tplv-73owjymdk6-jj-mark-v1:0:0:0:0:5o6Y6YeR5oqA5pyv56S-5Yy6IEAg57Kl6YeM5pyJ5Yu657OW:q75.awebp?rk3s=f64ab15b&x-expires=1797847604&x-signature=VJOpsjetuDPnDKScLDt%2BJI4mZnM%3D"></div><span class="title">视野修炼第140期 | 给窗口上堆点雪</span></a><a class="item" href="/rss/997ddc33.html" title="🙉万字血书教大家在招聘中介绍自己"><div class="img"><img class="lazy" src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAABGdBTUEAALGPC/xhBQAAADhlWElmTU0AKgAAAAgAAYdpAAQAAAABAAAAGgAAAAAAAqACAAQAAAABAAAAAaADAAQAAAABAAAAAQAAAADa6r/EAAAAC0lEQVQIHWNgAAIAAAUAAY27m/MAAAAASUVORK5CYII=" data-src="https://cors.mhuig.top/?r=https://juejin.cn&url=https://p3-xtjj-sign.byteimg.com/tos-cn-i-73owjymdk6/ca8f08384a4f4c769debcc4cff21e886~tplv-73owjymdk6-jj-mark-v1:0:0:0:0:5o6Y6YeR5oqA5pyv56S-5Yy6IEAgVUFFTkE=:q75.awebp?rk3s=f64ab15b&x-expires=1798017010&x-signature=OxqOUCYwfPFmKlvCRELenQi39TE%3D"></div><span class="title">🙉万字血书教大家在招聘中介绍自己</span></a></div></section></div>
+
+
+
+
+
+      
+<footer class="page-footer reveal fs12"><hr><div class="sitemap"><div class="sitemap-group"><span class="fs14">RSS</span><a href="/">近期</a><a href="/categories/">分类</a><a href="/tags/">标签</a><a href="/archives/">归档</a></div><div class="sitemap-group"><span class="fs14">Support</span><a target="_blank" rel="noopener" href="https://blog.mhuig.top/">博客</a><a target="_blank" rel="noopener" href="https://ssl.mhuig.top/">SSL Status</a><a target="_blank" rel="external nofollow noopener noreferrer" href="https://mhuig.instatus.com/">Status Monitors</a></div><div class="sitemap-group"><span class="fs14">社交</span><a target="_blank" rel="noopener" href="https://blog.mhuig.top/pages/friends/">友链</a><a target="_blank" rel="noopener" href="https://blog.mhuig.top/pages/about/">留言板</a></div><div class="sitemap-group"><span class="fs14">更多</span><a target="_blank" rel="noopener" href="https://mhuig.top/">关于我</a><a target="_blank" rel="external nofollow noopener noreferrer" href="https://github.com/MHuiG">GitHub</a><a href="/contact/">Contact</a><a href="/privacy-policy/">隐私政策</a></div></div><div class="text"><p>本站由 <a target="_blank" rel="noopener" href="https://mhuig.top/">MHuiG</a> 使用 <a target="_blank" rel="external nofollow noopener noreferrer" href="https://github.com/xaoxuu/hexo-theme-stellar">Stellar</a> 主题创建，您可以在 <a target="_blank" rel="external nofollow noopener noreferrer" href="https://github.com/MHG-LAB/RSSBOX">GitHub</a> 找到本站源码<br>本博客所有文章除特别声明外，均采用 <a target="_blank" rel="external nofollow noopener noreferrer" href="https://github.com/me-shaon/GLWTPL/blob/master/translations/LICENSE_zh-CN">GLWT（Good Luck With That，祝你好运）公共许可证</a> 许可协议，转载请注明出处。</p>
+</div></footer>
+
+      <div class="float-panel mobile-only blur" style="display:none">
+  <button type="button" class="sidebar-toggle mobile" onclick="sidebar.toggle()">
+    <svg class="icon" style="width: 1em; height: 1em;vertical-align: middle;fill: currentColor;overflow: hidden;" viewbox="0 0 1024 1024" version="1.1" xmlns="http://www.w3.org/2000/svg" p-id="15301"><path d="M566.407 808.3c26.9-0.1 49.3-20.8 51.6-47.6-1.9-27.7-23.9-49.7-51.6-51.6h-412.6c-28.2-1.4-52.6 19.5-55.5 47.6 2.3 26.8 24.6 47.5 51.6 47.6h416.5v4z m309.3-249.9c26.9-0.1 49.3-20.8 51.6-47.6-2.2-26.8-24.6-47.5-51.6-47.6h-721.9c-27.7-2.8-52.5 17.4-55.3 45.1-0.1 0.8-0.1 1.7-0.2 2.5 0.9 27.2 23.6 48.5 50.7 47.6H875.707z m-103.1-245.9c26.9-0.1 49.3-20.8 51.6-47.6-0.4-28.3-23.2-51.1-51.5-51.6h-618.9c-29.5-1.1-54.3 21.9-55.5 51.4v0.2c1.4 27.8 25.2 49.2 53 47.8 0.8 0 1.7-0.1 2.5-0.2h618.8z" p-id="15302"/><path d="M566.407 808.3c26.9-0.1 49.3-20.8 51.6-47.6-1.9-27.7-23.9-49.7-51.6-51.6h-412.6c-28.2-1.4-52.6 19.5-55.5 47.6 1.9 27.7 23.9 49.7 51.6 51.6h416.5z m309.3-249.9c26.9-0.1 49.3-20.8 51.6-47.6-2.2-26.8-24.6-47.5-51.6-47.6h-721.9c-27.7-2.8-52.5 17.4-55.3 45.1-0.1 0.8-0.1 1.7-0.2 2.5 0.9 27.2 23.6 48.5 50.7 47.6H875.707z m-103.1-245.9c26.9-0.1 49.3-20.8 51.6-47.6-0.4-28.3-23.2-51.1-51.5-51.6h-618.9c-29.5-1.1-54.3 21.9-55.5 51.4v0.2c1.4 27.8 25.2 49.2 53 47.8 0.8 0 1.7-0.1 2.5-0.2h618.8z" p-id="15303"/></svg>
+  </button>
+</div>
+
+    </div>
+  </div>
+  <div class="scripts">
+    <script type="text/javascript">
+  stellar = {
+    // 懒加载 css https://github.com/filamentgroup/loadCSS
+    loadCSS: (href, before, media, attributes) => {
+      var doc = window.document;
+      var ss = doc.createElement("link");
+      var ref;
+      if (before) {
+        ref = before;
+      } else {
+        var refs = (doc.body || doc.getElementsByTagName("head")[0]).childNodes;
+        ref = refs[refs.length - 1];
+      }
+      var sheets = doc.styleSheets;
+      if (attributes) {
+        for (var attributeName in attributes) {
+          if (attributes.hasOwnProperty(attributeName)) {
+            ss.setAttribute(attributeName, attributes[attributeName]);
+          }
+        }
+      }
+      ss.rel = "stylesheet";
+      ss.href = href;
+      ss.media = "only x";
+      function ready(cb) {
+        if (doc.body) {
+          return cb();
+        }
+        setTimeout(function () {
+          ready(cb);
+        });
+      }
+      ready(function () {
+        ref.parentNode.insertBefore(ss, before ? ref : ref.nextSibling);
+      });
+      var onloadcssdefined = function (cb) {
+        var resolvedHref = ss.href;
+        var i = sheets.length;
+        while (i--) {
+          if (sheets[i].href === resolvedHref) {
+            return cb();
+          }
+        }
+        setTimeout(function () {
+          onloadcssdefined(cb);
+        });
+      };
+      function loadCB() {
+        if (ss.addEventListener) {
+          ss.removeEventListener("load", loadCB);
+        }
+        ss.media = media || "all";
+      }
+      if (ss.addEventListener) {
+        ss.addEventListener("load", loadCB);
+      }
+      ss.onloadcssdefined = onloadcssdefined;
+      onloadcssdefined(loadCB);
+      return ss;
+    },
+
+    // 从 butterfly 和 volantis 获得灵感
+    loadScript: (src, opt) => new Promise((resolve, reject) => {
+      var script = document.createElement('script');
+      script.src = src;
+      if (opt) {
+        for (let key of Object.keys(opt)) {
+          script[key] = opt[key]
+        }
+      } else {
+        // 默认异步，如果需要同步，第二个参数传入 {} 即可
+        script.async = true
+      }
+      script.onerror = reject
+      script.onload = script.onreadystatechange = function() {
+        const loadState = this.readyState
+        if (loadState && loadState !== 'loaded' && loadState !== 'complete') return
+        script.onload = script.onreadystatechange = null
+        resolve()
+      }
+      document.head.appendChild(script)
+    }),
+
+    // https://github.com/jerryc127/hexo-theme-butterfly
+    jQuery: (fn) => {
+      if (typeof jQuery === 'undefined') {
+        stellar.loadScript(stellar.plugins.jQuery).then(fn)
+      } else {
+        fn()
+      }
+    }
+  };
+  stellar.github = 'https://github.com/xaoxuu/hexo-theme-stellar/tree/1.9.0';
+  stellar.config = {
+    date_suffix: {
+      just: '刚刚',
+      min: '分钟前',
+      hour: '小时前',
+      day: '天前',
+      month: '个月前',
+    },
+  };
+
+  // required plugins (only load if needs)
+  stellar.plugins = {
+    jQuery: 'https://static.mhuig.top/npm/jquery@3.5.1/dist/jquery.min.js',
+    sitesjs: '/js/plugins/sites.js',
+    friendsjs: '/js/plugins/friends.js',
+  };
+
+  // optional plugins
+  if ('true' == 'true') {
+    stellar.plugins.lazyload = Object.assign({"enable":true,"js":"https://static.mhuig.top/npm/vanilla-lazyload@17.3.1/dist/lazyload.min.js","transition":"blur"});
+  }
+  if ('true' == 'true') {
+    stellar.plugins.swiper = Object.assign({"enable":true,"css":"https://unpkg.com/swiper@6/swiper-bundle.min.css","js":"https://unpkg.com/swiper@6/swiper-bundle.min.js"});
+  }
+  if ('' == 'true') {
+    stellar.plugins.scrollreveal = Object.assign({"enable":null,"js":"https://static.mhuig.top/npm/scrollreveal@4.0.9/dist/scrollreveal.min.js","distance":"8px","duration":500,"interval":100,"scale":1});
+  }
+  if ('true' == 'true') {
+    stellar.plugins.preload = Object.assign({"enable":true,"service":"flying_pages","instant_page":"https://static.mhuig.top/gh/volantis-x/cdn-volantis@4.1.2/js/instant_page.js","flying_pages":"https://static.mhuig.top/gh/gijo-varghese/flying-pages@2.1.2/flying-pages.min.js"});
+  }
+  if ('true' == 'true') {
+    stellar.plugins.fancybox = Object.assign({"enable":true,"js":"https://static.mhuig.top/npm/@fancyapps/ui@4.0/dist/fancybox.umd.js","css":"https://static.mhuig.top/npm/@fancyapps/ui@4.0/dist/fancybox.css","selector":".swiper-slide img,article.content img"});
+  }
+  if ('false' == 'true') {
+    stellar.plugins.heti = Object.assign({"enable":false,"css":"https://unpkg.com/heti/umd/heti.min.css","js":"https://unpkg.com/heti/umd/heti-addon.min.js"});
+  }
+</script>
+
+<!-- required -->
+
+  
+<script src="/js/main.js" async></script>
+
+
+
+<!-- optional -->
+
+
+
+<!-- inject -->
+
+
+  </div>
+</body>
+</html>

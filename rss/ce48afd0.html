@@ -1,0 +1,452 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+
+<head>
+  <meta name="generator" content="Hexo 6.3.0">
+  <meta charset="utf-8">
+  
+
+  <meta http-equiv="x-dns-prefetch-control" content="on">
+  <link rel="dns-prefetch" href="https://fastly.jsdelivr.net">
+  <link rel="preconnect" href="https://fastly.jsdelivr.net" crossorigin>
+  <link rel="dns-prefetch" href="//unpkg.com">
+
+  <meta name="renderer" content="webkit">
+  <meta name="force-rendering" content="webkit">
+  <meta http-equiv="X-UA-Compatible" content="IE=Edge,chrome=1">
+  <meta name="HandheldFriendly" content="True">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
+  <meta name="theme-color" content="#f8f8f8">
+  <title>Adding Custom CodeQL Queries to Code Scanning - RSSBOX</title>
+
+  
+    <meta name="description" content="CodeQL is a static code analysis tool that finds vulnerabilities in code and is built into GitHub’s Code Scanning. In most cases, the default setting is sufficient, but for others, for example, when">
+<meta property="og:type" content="article">
+<meta property="og:title" content="Adding Custom CodeQL Queries to Code Scanning">
+<meta property="og:url" content="https://rssbox.mhuig.top/rss/ce48afd0.html">
+<meta property="og:site_name" content="RSSBOX">
+<meta property="og:description" content="CodeQL is a static code analysis tool that finds vulnerabilities in code and is built into GitHub’s Code Scanning. In most cases, the default setting is sufficient, but for others, for example, when">
+<meta property="og:locale" content="zh_CN">
+<meta property="article:published_time" content="2026-12-18T08:00:00.000Z">
+<meta property="article:modified_time" content="2026-12-18T08:00:00.000Z">
+<meta property="article:author" content="MHuiG">
+<meta property="article:tag" content="These Blogs">
+<meta property="article:tag" content="Github">
+<meta name="twitter:card" content="summary_large_image">
+  
+  
+
+  <!-- feed -->
+  
+    <link rel="alternate" href="/atom.xml" title="RSSBOX" type="application/atom+xml">
+  
+
+  
+    
+<link rel="stylesheet" href="/css/main.css">
+
+  
+
+  
+
+  
+
+  
+
+
+  
+</head>
+
+<body>
+  
+
+
+
+
+  <div class="l_body" id="start">
+    <aside class="l_left" layout="post">
+    
+
+
+<header class="header">
+
+<div class="logo-wrap"><a class="avatar" target="_blank" rel="noopener" href="https://mhuig.top/"><div class="bg" style="opacity:0;background-image:url(https://static.mhuig.top/gh/cdn-x/placeholder@1.0.2/avatar/round/rainbow64@3x.webp);"></div><img no-lazy class="avatar" src="/avatar.png" onerror="javascript:this.classList.add('error');this.src='https://static.mhuig.top/gh/cdn-x/placeholder@1.0.1/image/2659360.svg';"></a><a class="title" href="/"><div class="main">RSSBOX</div><div class="sub normal cap">MHuiGのRSS订阅</div><div class="sub hover cap" style="opacity:0">rssbox.mhuig.top</div></a></div>
+<nav class="menu dis-select"><a class="nav-item active" href="/">RSS</a><a class="nav-item" target="_blank" rel="noopener" href="https://blog.mhuig.top/">博客</a><a class="nav-item" target="_blank" rel="noopener" href="https://mhuig.top/">关于</a></nav></header>
+
+<div class="widgets">
+
+<div class="widget-wrap single" id="toc"><div class="widget-header cap dis-select"><span class="name">本文目录</span></div><div class="widget-body fs14"><div class="doc-tree active"><ol class="toc"><li class="toc-item toc-level-2"><a class="toc-link" href="#advanced-code-scanning-setup"><span class="toc-text">Advanced Code Scanning setup</span></a><ol class="toc-child"><li class="toc-item toc-level-3"><a class="toc-link" href="#workflow-configuration-options"><span class="toc-text">Workflow configuration options</span></a></li><li class="toc-item toc-level-3"><a class="toc-link" href="#language-and-build-mode-selection"><span class="toc-text">Language and build mode selection</span></a></li></ol></li><li class="toc-item toc-level-2"><a class="toc-link" href="#codeql-configuration"><span class="toc-text">CodeQL configuration</span></a><ol class="toc-child"><li class="toc-item toc-level-3"><a class="toc-link" href="#query-selection"><span class="toc-text">Query selection</span></a></li><li class="toc-item toc-level-3"><a class="toc-link" href="#separate-codeql-configuration-file"><span class="toc-text">Separate CodeQL configuration file</span></a></li><li class="toc-item toc-level-3"><a class="toc-link" href="#additional-build-steps-optional"><span class="toc-text">Additional build steps (optional)</span></a></li><li class="toc-item toc-level-3"><a class="toc-link" href="#filtering-out-results-from-irrelevant-folders"><span class="toc-text">Filtering out results from irrelevant folders</span></a></li></ol></li><li class="toc-item toc-level-2"><a class="toc-link" href="#creating-and-adding-custom-codeql-queries-to-code-scanning"><span class="toc-text">Creating and adding custom CodeQL queries to Code Scanning</span></a><ol class="toc-child"><li class="toc-item toc-level-3"><a class="toc-link" href="#create-custom-codeql-queries-and-models-with-copilot"><span class="toc-text">Create custom CodeQL queries and models with Copilot</span></a></li><li class="toc-item toc-level-3"><a class="toc-link" href="#create-a-ql-pack-in-the-vs-code-codeql-starter-workspace"><span class="toc-text">Create a QL pack in the VS Code CodeQL Starter workspace</span></a></li><li class="toc-item toc-level-3"><a class="toc-link" href="#write-a-codeql-query-and-upload-it-to-your-repository"><span class="toc-text">Write a CodeQL query and upload it to your repository</span></a></li><li class="toc-item toc-level-3"><a class="toc-link" href="#publish-queries-as-a-ql-pack-for-others-to-use"><span class="toc-text">Publish queries as a QL pack for others to use</span></a></li></ol></li><li class="toc-item toc-level-2"><a class="toc-link" href="#next-steps"><span class="toc-text">Next steps</span></a></li></ol></div></div></div>
+
+
+</div>
+<footer class="footer dis-select"><div class="social-wrap"><a class="social" href="https://github.com/MHuiG" target="_blank" rel="external nofollow noopener noreferrer"><img class="lazy" src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAABGdBTUEAALGPC/xhBQAAADhlWElmTU0AKgAAAAgAAYdpAAQAAAABAAAAGgAAAAAAAqACAAQAAAABAAAAAaADAAQAAAABAAAAAQAAAADa6r/EAAAAC0lEQVQIHWNgAAIAAAUAAY27m/MAAAAASUVORK5CYII=" data-src="https://static.mhuig.top/gh/cdn-x/placeholder@1.0.3/social/08a41b181ce68.svg"></a><a class="social" href="https://music.163.com/#/user/home?id=63035382" target="_blank" rel="external nofollow noopener noreferrer"><img class="lazy" src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAABGdBTUEAALGPC/xhBQAAADhlWElmTU0AKgAAAAgAAYdpAAQAAAABAAAAGgAAAAAAAqACAAQAAAABAAAAAaADAAQAAAABAAAAAQAAAADa6r/EAAAAC0lEQVQIHWNgAAIAAAUAAY27m/MAAAAASUVORK5CYII=" data-src="https://static.mhuig.top/gh/cdn-x/placeholder@1.0.3/social/3845874.svg"></a><a class="social" href="/contact/" rel="noopener noreferrer"><img class="lazy" src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAABGdBTUEAALGPC/xhBQAAADhlWElmTU0AKgAAAAgAAYdpAAQAAAABAAAAGgAAAAAAAqACAAQAAAABAAAAAaADAAQAAAABAAAAAQAAAADa6r/EAAAAC0lEQVQIHWNgAAIAAAUAAY27m/MAAAAASUVORK5CYII=" data-src="https://static.mhuig.top/gh/cdn-x/placeholder@1.0.3/social/a1b00e20f425d.svg"></a></div></footer>
+
+    </aside>
+    <div class="l_main">
+      
+
+      
+
+
+<div class="bread-nav fs12"><div id="breadcrumb"><a class="cap breadcrumb" href="/">主页</a><span class="sep"></span><a class="cap breadcrumb" href="/">文章</a><span class="sep"></span><a class="cap breadcrumb-link" href="/categories/these-blogs/">These Blogs</a> <span class="sep"></span> <a class="cap breadcrumb-link" href="/categories/these-blogs/github/">Github</a></div><div id="post-meta">发布于&nbsp;<time datetime="2026-12-18T08:00:00.000Z">2026-12-18</time></div></div>
+
+<article class="content md post">
+<h1 class="article-title"><span>Adding Custom CodeQL Queries to Code Scanning</span></h1>
+<div>
+<p>CodeQL is a static code analysis tool that finds vulnerabilities in code and is built into GitHub’s <a target="_blank" rel="external nofollow noopener noreferrer" href="https://docs.github.com/en/code-security/concepts/code-scanning/code-scanning">Code Scanning</a>. In most cases, the default setting is sufficient, but for others, for example, when you would like to catch bug classes specific to your codebase, it could be beneficial to set up custom CodeQL queries.</p>
+<p>CodeQL finds vulnerabilities by taking the source code of a project, parsing that code into a database of facts about your source code—a CodeQL database—and then running specialized CodeQL queries which spot vulnerable patterns in the code. Maintainers of open source repositories on GitHub can enable <a target="_blank" rel="external nofollow noopener noreferrer" href="https://docs.github.com/code-security/concepts/code-scanning/codeql/codeql-code-scanning">Code Scanning with CodeQL</a> for free to detect vulnerabilities in their projects.</p>
+<p>Code Scanning launches a GitHub Actions workflow which runs CodeQL analyses for various vulnerability types and then uploads their results to the Code Scanning tab of your repository.</p>
+<p>You can configure Code Scanning with CodeQL in one of the three ways:</p>
+<ul>
+<li><a target="_blank" rel="external nofollow noopener noreferrer" href="https://docs.github.com/code-security/how-tos/find-and-fix-code-vulnerabilities/configure-code-scanning/configure-code-scanning">Default setup</a>, which automatically chooses the languages to analyze, query suite to run, and events that trigger scans.</li>
+<li><a target="_blank" rel="external nofollow noopener noreferrer" href="https://docs.github.com/code-security/how-tos/find-and-fix-code-vulnerabilities/configure-code-scanning/configuring-advanced-setup-for-code-scanning#configuring-advanced-setup-for-code-scanning-with-codeql">Advanced setup</a>, which adds the CodeQL workflow to your repository. Since CodeQL is run using an actions workflow, it can be customized like any actions workflow to best suit your project’s needs—on every push, pull request, on schedule, etc.</li>
+<li><a target="_blank" rel="external nofollow noopener noreferrer" href="https://docs.github.com/code-security/how-tos/find-and-fix-code-vulnerabilities/integrate-with-existing-tools/use-with-existing-ci-system">In an external CI system</a>, which runs the CodeQL CLI directly and uploads the results to GitHub.</li>
+</ul>
+<p>Using the default setup is straightforward and can be enabled in several clicks. But, if you want to get even more out of Code Scanning with CodeQL, you may want to configure its options in the advanced setup and add custom CodeQL queries. In this blog, we'll walk through how to do this.</p>
+<h2 id="advanced-code-scanning-setup" tabindex="-1"><span id="h-advanced-code-scanning-setup"></span><a class="heading-link" target="_blank" rel="external nofollow noopener noreferrer" href="https://blog.github.com/security/adding-custom-codeql-queries-to-code-scanning/#advanced-code-scanning-setup">Advanced Code Scanning setup<span aria-hidden="true" class="heading-link-symbol"></span></a></h2>
+<p>We will use code scanning configurations from <a target="_blank" rel="external nofollow noopener noreferrer" href="https://github.com/Exiv2/exiv2">Exiv2/exiv2</a> and <a target="_blank" rel="external nofollow noopener noreferrer" href="https://github.com/pypi/warehouse">pypi/warehouse</a> as examples to make it easier to visualize the options that exist.</p>
+<p>When enabling code scanning with CodeQL on GitHub, you will be presented with two options: the <a target="_blank" rel="external nofollow noopener noreferrer" href="https://docs.github.com/code-security/how-tos/find-and-fix-code-vulnerabilities/configure-code-scanning/configure-code-scanning">default setup</a> and the <a target="_blank" rel="external nofollow noopener noreferrer" href="https://docs.github.com/code-security/how-tos/find-and-fix-code-vulnerabilities/configure-code-scanning/configuring-advanced-setup-for-code-scanning">advanced setup</a>. If you choose the advanced setup, an automatically generated actions workflow file tailored to scan code in your repository will be created for you. Alternatively, you can add an actions workflow yourself. From a high-level point of view, the actions workflow will:</p>
+<ol>
+<li>Check out the code with <code>actions/checkout</code>. You can add steps to download submodules and dependencies here.</li>
+<li>Initialize CodeQL with <code>github/codeql-action/init</code> to start CodeQL analysis. You can add CodeQL configuration options here either directly in the workflow, or in a separate yaml file (see "CodeQL configuration" section).</li>
+<li>Optionally build your code with <code>github/codeql-action/autobuild</code>. Alternatively, you can supply manual build steps (see the "Language and build mode selection" and "Additional build steps (optional)" sections).</li>
+<li>Perform CodeQL analysis with <code>github/codeql-action/analyze</code>.</li>
+</ol>
+<p>For a reminder on how actions workflows work and can be configured, see <a target="_blank" rel="external nofollow noopener noreferrer" href="https://github.github.io/actions-cheat-sheet/actions-cheat-sheet.html">this Actions cheat sheet</a>.</p>
+<h3 id="workflow-configuration-options" tabindex="-1"><span id="h-workflow-configuration-options"></span><a class="heading-link" target="_blank" rel="external nofollow noopener noreferrer" href="https://blog.github.com/security/adding-custom-codeql-queries-to-code-scanning/#workflow-configuration-options">Workflow configuration options<span aria-hidden="true" class="heading-link-symbol"></span></a></h3>
+<p>You can customize the actions workflow for Code Scanning. Some of the most relevant actions configuration options for Code Scanning are listed below, and selected bullet points have their own sections:</p>
+<ul>
+<li>Trigger options - <code>push</code>, <code>pull_request</code>, <code>schedule</code>, and more. See the docs for more options.</li>
+<li>Languages to scan and build modes to use, which will be filled out automatically based on the languages used in your repository.</li>
+<li>Install additional dependencies and submodules, so they are included in the analyzed code. For example, <code>warehouse</code> has <a target="_blank" rel="external nofollow noopener noreferrer" href="https://github.com/pypi/warehouse/blob/6571ef3b05031a00ec10140abdfac2b8b9e4ad66/.github/workflows/codeql-analysis.yml#L39-L53">setup steps</a> for installing Python and dependencies.</li>
+<li>Filter out files and paths to ignore with <code>paths-ignore</code>, so alerts are not created for these files. If you are using <code>manual</code> build mode for a language, follow the guidelines in “Filtering out results from irrelevant folders” section.</li>
+<li>And naturally, the CodeQL configuration! Which we will do in a separate configuration file <code>codeql-config.yml</code> and outline the options in the “CodeQL configuration” section below.</li>
+</ul>
+<p>See the CodeQL analysis actions workflow for <a target="_blank" rel="external nofollow noopener noreferrer" href="https://github.com/Exiv2/exiv2/blob/95e9f03b7ffb95083900a0e19c9bfbb64d4ca29e/.github/workflows/codeql-analysis.yml">exiv2</a> and for <a target="_blank" rel="external nofollow noopener noreferrer" href="https://github.com/pypi/warehouse/blob/6571ef3b05031a00ec10140abdfac2b8b9e4ad66/.github/workflows/codeql-analysis.yml">warehouse</a> to use as an example.</p>
+<h3 id="language-and-build-mode-selection" tabindex="-1"><span id="h-language-and-build-mode-selection"></span><a class="heading-link" target="_blank" rel="external nofollow noopener noreferrer" href="https://blog.github.com/security/adding-custom-codeql-queries-to-code-scanning/#language-and-build-mode-selection">Language and build mode selection<span aria-hidden="true" class="heading-link-symbol"></span></a></h3>
+<p>The generated Actions workflow will contain a section with the languages to be analyzed and the build modes used in a matrix. By default, the workflow will specify a language matrix with all the CodeQL-supported languages in the repository at the time of creating the workflow. For example, to have CodeQL scan actions workflows as well as C/C++ and Python code in a repository:</p>
+<pre data-scroll-label="YAML code"><code class="hljs language-yaml">    <span class="hljs-attr">strategy:</span>
+      <span class="hljs-attr">fail-fast:</span> <span class="hljs-literal">false</span>
+      <span class="hljs-attr">matrix:</span>
+        <span class="hljs-attr">include:</span>
+        <span class="hljs-bullet">-</span> <span class="hljs-attr">language:</span> <span class="hljs-string">actions</span>
+          <span class="hljs-attr">build-mode:</span> <span class="hljs-string">none</span>
+        <span class="hljs-bullet">-</span> <span class="hljs-attr">language:</span> <span class="hljs-string">cpp</span>
+          <span class="hljs-attr">build-mode:</span> <span class="hljs-string">manual</span>
+        <span class="hljs-bullet">-</span> <span class="hljs-attr">language:</span> <span class="hljs-string">python</span>
+          <span class="hljs-attr">build-mode:</span> <span class="hljs-string">none</span>
+</code></pre>
+<p>In majority of the cases, you can leave the <code>language</code> and <code>build-mode</code> options in the matrix in the generated Actions workflow as-is. However, for some codebases in compiled languages, you might need to use the <code>autobuild</code> mode, in which CodeQL will try to infer what the build steps should be, or the <code>manual</code> mode, in which we explicitly list what the build steps should be in a step later in the workflow. See <a target="_blank" rel="external nofollow noopener noreferrer" href="https://docs.github.com/code-security/how-tos/find-and-fix-code-vulnerabilities/manage-your-configuration/codeql-code-scanning-for-compiled-languages">more information on build modes for compiled languages</a>.</p>
+<h2 id="codeql-configuration" tabindex="-1"><span id="h-codeql-configuration"></span><a class="heading-link" target="_blank" rel="external nofollow noopener noreferrer" href="https://blog.github.com/security/adding-custom-codeql-queries-to-code-scanning/#codeql-configuration">CodeQL configuration<span aria-hidden="true" class="heading-link-symbol"></span></a></h2>
+<p>In the step using the <code>github/codeql-action/init</code> action, we can configure additional CodeQL query suites or custom queries to run.</p>
+<h3 id="query-selection" tabindex="-1"><span id="h-query-selection"></span><a class="heading-link" target="_blank" rel="external nofollow noopener noreferrer" href="https://blog.github.com/security/adding-custom-codeql-queries-to-code-scanning/#query-selection">Query selection<span aria-hidden="true" class="heading-link-symbol"></span></a></h3>
+<p>There are <a target="_blank" rel="external nofollow noopener noreferrer" href="https://docs.github.com/code-security/concepts/code-scanning/codeql/codeql-query-suites">three query suites for each language provided by GitHub</a>:</p>
+<ul>
+<li>The default query suite, which is included in the Default Code Scanning setup and contains selected queries with lowest false positive rates.</li>
+<li><code>security-extended</code>, which contains the queries from the default suite and additional queries related to security which may have higher false positive rates.</li>
+<li><code>security-and-quality</code>, which contains the queries in <code>security-extended</code> and additional queries that spot issues related to code quality.</li>
+</ul>
+<p>You can see which queries are included in which query suite for each language in the documentation, for example <a target="_blank" rel="external nofollow noopener noreferrer" href="https://docs.github.com/code-security/reference/code-scanning/codeql/codeql-queries/python-built-in-queries">here for Python query suites</a>.</p>
+<p>You can also use other query suites or query packs or create your own (more on that in the "Creating and sharing custom CodeQL queries" section). Here are a few popular examples:</p>
+<ul>
+<li><a target="_blank" rel="external nofollow noopener noreferrer" href="https://github.com/GitHubSecurityLab/CodeQL-Community-Packs">GitHub Security Lab CodeQL Community Packs</a></li>
+<li><a target="_blank" rel="external nofollow noopener noreferrer" href="https://github.com/trailofbits/codeql-queries">Trail of Bits CodeQL queries</a></li>
+</ul>
+<p>If you’d like to use the default suite, no changes are required here. To use e.g. <code>security-extended</code>, use <code>queries: security-extended</code> under <code>with:</code>. For <a target="_blank" rel="external nofollow noopener noreferrer" href="https://docs.github.com/en/code-security/reference/code-scanning/workflow-configuration-options#using-query-packs">external query packs</a>, use <code>packs: scope/pack</code>. For example:</p>
+<pre data-scroll-label="YAML code"><code class="hljs language-yaml"><span class="hljs-bullet">-</span> <span class="hljs-attr">uses:</span> <span class="hljs-string">github/codeql-action/init@v4</span>
+  <span class="hljs-attr">with:</span>
+    <span class="hljs-attr">languages:</span> <span class="hljs-string">$&#123;&#123;</span> <span class="hljs-string">matrix.language</span> <span class="hljs-string">&#125;&#125;</span>
+    <span class="hljs-attr">build-mode:</span> <span class="hljs-string">$&#123;&#123;</span> <span class="hljs-string">matrix.build-mode</span> <span class="hljs-string">&#125;&#125;</span>
+    <span class="hljs-attr">packs:</span> <span class="hljs-string">githubsecuritylab/codeql-$&#123;&#123;</span> <span class="hljs-string">matrix.language</span> <span class="hljs-string">&#125;&#125;-queries</span>
+</code></pre>
+<div class="ghd-alert ghd-alert-accent" data-container="alert"><p class="ghd-alert-title"><svg aria-hidden="true" class="octicon octicon-info mr-2" data-component="Octicon" height="16" version="1.1" viewbox="0 0 16 16" width="16"><path d="M0 8a8 8 0 1 1 16 0A8 8 0 0 1 0 8Zm8-6.5a6.5 6.5 0 1 0 0 13 6.5 6.5 0 0 0 0-13ZM6.5 7.75A.75.75 0 0 1 7.25 7h1a.75.75 0 0 1 .75.75v2.75h.25a.75.75 0 0 1 0 1.5h-2a.75.75 0 0 1 0-1.5h.25v-2h-.25a.75.75 0 0 1-.75-.75ZM8 6a1 1 0 1 1 0-2 1 1 0 0 1 0 2Z"/></svg>Note</p>
+<p>
+About the version of the action in use, here <code>v4</code>: we recommend using <a target="_blank" rel="external nofollow noopener noreferrer" href="https://docs.github.com/actions/concepts/security/workflow-dependency-lockfiles">workflow lockfiles</a>. Lockfiles pin a commit SHA to every action your workflows depend on and ensure the version of action code you run is the one you expect. See <a target="_blank" rel="external nofollow noopener noreferrer" href="https://hugovk.dev/blog/2026/lock-github-actions/">this quickstart guide</a> for using workflows lockfiles in your repository. Alternatively, pin your workflow to a commit SHA of the action version tag you are using.</p>
+</div>
+<h3 id="separate-codeql-configuration-file" tabindex="-1"><span id="h-separate-codeql-configuration-file"></span><a class="heading-link" target="_blank" rel="external nofollow noopener noreferrer" href="https://blog.github.com/security/adding-custom-codeql-queries-to-code-scanning/#separate-codeql-configuration-file">Separate CodeQL configuration file<span aria-hidden="true" class="heading-link-symbol"></span></a></h3>
+<p>We can also set query configuration in a separate config file. For example, in a separate <code>codeql-config.yml</code> file in the <code>.github/codeql</code> folder (note the file can be named anything and placed anywhere, the naming scheme here is just a convention). Having a separate file for query configuration makes it more portable. It’s also possible to configure one <code>codeql-config.yml</code> to be used <a target="_blank" rel="external nofollow noopener noreferrer" href="https://docs.github.com/code-security/how-tos/find-and-fix-code-vulnerabilities/manage-your-configuration/edit-default-setup#customizing-default-setup-with-a-configuration-file">across multiple repositories in an organization</a>.</p>
+<pre data-scroll-label="YAML code"><code class="hljs language-yaml">    <span class="hljs-bullet">-</span> <span class="hljs-attr">name:</span> <span class="hljs-string">Initialize</span> <span class="hljs-string">CodeQL</span>
+      <span class="hljs-attr">uses:</span> <span class="hljs-string">github/codeql-action/init@v4</span>
+      <span class="hljs-attr">with:</span>
+        <span class="hljs-attr">languages:</span> <span class="hljs-string">$&#123;&#123;</span> <span class="hljs-string">matrix.language</span> <span class="hljs-string">&#125;&#125;</span>
+        <span class="hljs-attr">build-mode:</span> <span class="hljs-string">$&#123;&#123;</span> <span class="hljs-string">matrix.build-mode</span> <span class="hljs-string">&#125;&#125;</span>
+        <span class="hljs-attr">config-file:</span> <span class="hljs-string">.github/codeql/codeql-config.yml</span>
+</code></pre>
+<p>In our example, the <code>codeql-config.yml</code> file is configured to run a query suite <code>security-extended</code> as well as any queries that are in the <code>.github/codeql-queries/cpp-queries</code> folder. The query filter also excludes several queries, that are not relevant.</p>
+<p><code>.github/codeql/codeql-config.yml</code></p>
+<pre data-scroll-label="YAML code"><code class="hljs language-yaml"><span class="hljs-attr">query-filters:</span>
+  <span class="hljs-bullet">-</span> <span class="hljs-attr">exclude:</span>
+      <span class="hljs-attr">id:</span>
+        <span class="hljs-bullet">-</span> <span class="hljs-string">cpp/openssl-heartbleed</span>
+        <span class="hljs-bullet">-</span> <span class="hljs-string">cpp/cgi-xss</span>
+</code></pre>
+<h3 id="additional-build-steps-optional" tabindex="-1"><span id="h-additional-build-steps-optional"></span><a class="heading-link" target="_blank" rel="external nofollow noopener noreferrer" href="https://blog.github.com/security/adding-custom-codeql-queries-to-code-scanning/#additional-build-steps-optional">Additional build steps (optional)<span aria-hidden="true" class="heading-link-symbol"></span></a></h3>
+<p>In most cases, you can use <code>build-mode: none</code> for your advanced code scanning setup, but there are exceptions if your codebase uses build steps, which can generate files that should be included in CodeQL analysis. For most compiled languages, using <a target="_blank" rel="external nofollow noopener noreferrer" href="https://docs.github.com/en/code-security/how-tos/find-and-fix-code-vulnerabilities/manage-your-configuration/codeql-for-compiled-languages#use-none-build-mode-for-codeql">build mode <code>none</code></a> or  <code>autobuild</code> is enough, but if you are getting CodeQL build errors, you might need to add build steps for the codebase. For example, you might want to specify the build process to use.</p>
+<pre data-scroll-label="YAML code"><code class="hljs language-yaml">    <span class="hljs-bullet">-</span> <span class="hljs-attr">name:</span> <span class="hljs-string">Build</span> <span class="hljs-string">(manual)</span>
+      <span class="hljs-attr">if:</span> <span class="hljs-string">matrix.build-mode</span> <span class="hljs-string">==</span> <span class="hljs-string">'manual'</span>
+      <span class="hljs-attr">shell:</span> <span class="hljs-string">bash</span>
+      <span class="hljs-attr">run:</span> <span class="hljs-string">|
+        spin build
+</span></code></pre>
+<p>Remember that if your codebase requires submodules or dependencies to build, you can either add the steps to run them here or after the <code>actions/checkout</code> step.</p>
+<h3 id="filtering-out-results-from-irrelevant-folders" tabindex="-1"><span id="h-filtering-out-results-from-irrelevant-folders"></span><a class="heading-link" target="_blank" rel="external nofollow noopener noreferrer" href="https://blog.github.com/security/adding-custom-codeql-queries-to-code-scanning/#filtering-out-results-from-irrelevant-folders">Filtering out results from irrelevant folders<span aria-hidden="true" class="heading-link-symbol"></span></a></h3>
+<p>When the CodeQL analysis finishes, it produces the alert results in the <a target="_blank" rel="external nofollow noopener noreferrer" href="https://docs.github.com/code-security/concepts/code-scanning/sarif-files">SARIF format</a>.</p>
+<p>For interpreted languages and compiled languages without custom build steps, we can <a target="_blank" rel="external nofollow noopener noreferrer" href="https://docs.github.com/code-security/reference/code-scanning/workflow-configuration-options#specifying-directories-to-scan">filter out irrelevant folders from the analysis by adding <code>paths-ignore</code></a> to the custom configuration file. For example, <a target="_blank" rel="external nofollow noopener noreferrer" href="https://github.com/pypi/warehouse/blob/main/.github/codeql/codeql-config.yml#L1-L13">warehouse excludes several folders</a>.</p>
+<p>However, if we are using <code>build-mode: manual</code>, instead of using <code>paths-ignore</code>, we can filter out irrelevant folders from results after the analysis by using a separate <code>filter-sarif</code> action. Using <code>filter-sarif</code> removes the results that are in the irrelevant folders from the SARIF. For example:</p>
+<pre data-scroll-label="YAML code"><code class="hljs language-yaml">    <span class="hljs-bullet">-</span> <span class="hljs-attr">name:</span> <span class="hljs-string">Perform</span> <span class="hljs-string">CodeQL</span> <span class="hljs-string">Analysis</span>
+      <span class="hljs-attr">uses:</span> <span class="hljs-string">github/codeql-action/analyze@v4</span>
+      <span class="hljs-attr">with:</span>
+        <span class="hljs-attr">category:</span> <span class="hljs-string">"/language:$<span class="hljs-template-variable">&#123;&#123;matrix.language&#125;&#125;</span>"</span>
+        <span class="hljs-attr">output:</span> <span class="hljs-string">sarif-results</span>
+        <span class="hljs-attr">upload:</span> <span class="hljs-string">failure-only</span>
+
+<pre><code>&lt;span class=&quot;hljs-bullet&quot;&gt;-&lt;/span&gt; &lt;span class=&quot;hljs-attr&quot;&gt;name:&lt;/span&gt; &lt;span class=&quot;hljs-string&quot;&gt;Filter&lt;/span&gt; &lt;span class=&quot;hljs-string&quot;&gt;SARIF&lt;/span&gt; &lt;span class=&quot;hljs-string&quot;&gt;results&lt;/span&gt;
+  &lt;span class=&quot;hljs-attr&quot;&gt;if:&lt;/span&gt; &lt;span class=&quot;hljs-string&quot;&gt;matrix.language&lt;/span&gt; &lt;span class=&quot;hljs-string&quot;&gt;==&lt;/span&gt; &lt;span class=&quot;hljs-string&quot;&gt;&#39;cpp&#39;&lt;/span&gt;
+  &lt;span class=&quot;hljs-attr&quot;&gt;uses:&lt;/span&gt; &lt;span class=&quot;hljs-string&quot;&gt;advanced-security/filter-sarif@v1&lt;/span&gt;
+  &lt;span class=&quot;hljs-attr&quot;&gt;with:&lt;/span&gt;
+    &lt;span class=&quot;hljs-attr&quot;&gt;patterns:&lt;/span&gt; &lt;span class=&quot;hljs-string&quot;&gt;|
+      -dist/**
+      -build/**
+      -test/**
+</code></pre>
+<p>        <span class="hljs-attr">input:</span> <span class="hljs-string">sarif-results&#x2F;cpp.sarif</span><br>        <span class="hljs-attr">output:</span> <span class="hljs-string">sarif-results&#x2F;cpp.sarif</span></p>
+<pre><code>&lt;span class=&quot;hljs-bullet&quot;&gt;-&lt;/span&gt; &lt;span class=&quot;hljs-attr&quot;&gt;name:&lt;/span&gt; &lt;span class=&quot;hljs-string&quot;&gt;Upload&lt;/span&gt; &lt;span class=&quot;hljs-string&quot;&gt;SARIF&lt;/span&gt;
+  &lt;span class=&quot;hljs-attr&quot;&gt;uses:&lt;/span&gt; &lt;span class=&quot;hljs-string&quot;&gt;github/codeql-action/upload-sarif@v4&lt;/span&gt;
+  &lt;span class=&quot;hljs-attr&quot;&gt;with:&lt;/span&gt;
+    &lt;span class=&quot;hljs-attr&quot;&gt;sarif_file:&lt;/span&gt; &lt;span class=&quot;hljs-string&quot;&gt;sarif-results&lt;/span&gt;
+</code></pre>
+<p></p></code></pre><p></p>
+<p>Here we filter out results from <code>dist</code>, <code>build</code>, and <code>test</code> folders.</p>
+<h2 id="creating-and-adding-custom-codeql-queries-to-code-scanning" tabindex="-1"><span id="h-creating-and-adding-custom-codeql-queries-to-code-scanning"></span><a class="heading-link" target="_blank" rel="external nofollow noopener noreferrer" href="https://blog.github.com/security/adding-custom-codeql-queries-to-code-scanning/#creating-and-adding-custom-codeql-queries-to-code-scanning">Creating and adding custom CodeQL queries to Code Scanning<span aria-hidden="true" class="heading-link-symbol"></span></a></h2>
+<p>If you want to catch bugs or vulnerabilities specific to your codebase, you could create a CodeQL query for them and add it to your Code Scanning configuration so they are run each time you run CodeQL.</p>
+<p>Alternatively, if your project is a library that is used by others, it may have its own sources, sinks, or ways to use it insecurely, for example, by not using the secure default. In that case, you might want to create CodeQL models for sources, sinks or write queries, which projects that use your library could add to their Code Scanning configuration.</p>
+<p>The easiest way to create and test a CodeQL query or a model is by using the <a target="_blank" rel="external nofollow noopener noreferrer" href="https://github.com/github/vscode-codeql-starter">VS Code CodeQL Starter Workspace</a>.</p>
+<h3 id="create-custom-codeql-queries-and-models-with-copilot" tabindex="-1"><span id="h-create-custom-codeql-queries-and-models-with-copilot"></span><a class="heading-link" target="_blank" rel="external nofollow noopener noreferrer" href="https://blog.github.com/security/adding-custom-codeql-queries-to-code-scanning/#create-custom-codeql-queries-and-models-with-copilot">Create custom CodeQL queries and models with Copilot<span aria-hidden="true" class="heading-link-symbol"></span></a></h3>
+<p>Knowing what queries your codebase could have requires deep knowledge of the codebase, security vulnerabilities that might affect it, as well as knowing how to write CodeQL. Depending on if your project is a standalone app or a library, you might want to write queries to find bugs common in your codebase or CodeQL models, in case your project could be used in an insecure way (e.g., if it allows a less secure default, you may want your users to be able to catch that with CodeQL).</p>
+<p>You can prompt Copilot to suggest CodeQL queries and models that could be used in your code scanning setup. The maintainer of <a target="_blank" rel="external nofollow noopener noreferrer" href="https://github.com/openapistack/openapi-backend">openapistack/openapi-backend</a>, <a target="_blank" rel="external nofollow noopener noreferrer" href="https://github.com/anttiviljami">anttiviljami</a>, prompted Copilot with a threat model of the codebase and a prompt:</p>
+<pre data-scroll-label="Code example"><code>Research are there insecure setups / uses / configurations of this library, that we could distribute a codeql query for
+</code></pre>
+<p>Copilot then created QL packs with queries and models, which detect insecure ways the library could be used and users of <code>openapi-backend</code> can add these packs and models in their advanced code scanning setup. The packs are available in <a target="_blank" rel="external nofollow noopener noreferrer" href="https://github.com/openapistack/openapi-backend-codeql">openapistack/openapi-backend-codeql</a>.</p>
+<h3 id="create-a-ql-pack-in-the-vs-code-codeql-starter-workspace" tabindex="-1"><span id="h-create-a-ql-pack-in-the-vs-code-codeql-starter-workspace"></span><a class="heading-link" target="_blank" rel="external nofollow noopener noreferrer" href="https://blog.github.com/security/adding-custom-codeql-queries-to-code-scanning/#create-a-ql-pack-in-the-vs-code-codeql-starter-workspace">Create a QL pack in the VS Code CodeQL Starter workspace<span aria-hidden="true" class="heading-link-symbol"></span></a></h3>
+<p>For running CodeQL queries, we need <a target="_blank" rel="external nofollow noopener noreferrer" href="https://docs.github.com/code-security/tutorials/customize-code-scanning/creating-and-working-with-codeql-packs">CodeQL packs</a>, which are directories with a <code>qlpack.yml</code> file that contains information about the dependencies needed for running the queries in that directory and are used to package and version queries.</p>
+<p>The VS Code CodeQL Starter Workspace contains CodeQL packs for each language, which you can use for writing and testing queries, but if you want to create and share queries, you will want to create your own CodeQL pack. You can create one by using the CodeQL CLI by <a target="_blank" rel="external nofollow noopener noreferrer" href="https://github.com/github/gh-codeql/">using the <code>gh</code> CLI extension</a>, <a target="_blank" rel="external nofollow noopener noreferrer" href="https://docs.github.com/code-security/how-tos/find-and-fix-code-vulnerabilities/scan-from-the-command-line/setting-up-the-codeql-cli">installing it yourself</a>, or using the CodeQL CLI that comes with the VS Code CodeQL extension.</p>
+<p>In short, you’d need to first create a pack:</p>
+<pre data-scroll-label="Shell code"><code class="hljs language-sh">codeql pack init my-repo/repo-codeql-queries-cpp
+</code></pre>
+<p>Then add and install its dependencies:</p>
+<pre data-scroll-label="Shell code"><code class="hljs language-sh">codeql pack add codeql/cpp-all
+codeql pack install
+</code></pre>
+<p>This will create a QL pack with contents:</p>
+<pre data-scroll-label="YAML code"><code class="hljs language-yaml"><span class="hljs-meta">---</span>
+<span class="hljs-attr">library:</span> <span class="hljs-literal">false</span>
+<span class="hljs-attr">warnOnImplicitThis:</span> <span class="hljs-literal">false</span>
+<span class="hljs-attr">name:</span> <span class="hljs-string">my-repo/repo-codeql-queries-cpp</span>
+<span class="hljs-attr">version:</span> <span class="hljs-number">1.0</span><span class="hljs-number">.0</span>
+<span class="hljs-attr">dependencies:</span>
+  <span class="hljs-attr">codeql/cpp-all:</span> <span class="hljs-string">^8.0.1</span>
+</code></pre>
+<p>For details, follow <a target="_blank" rel="external nofollow noopener noreferrer" href="https://github.blog/security/vulnerability-research/sharing-security-expertise-through-codeql-packs-part-i/">this guide to create and share CodeQL queries with CodeQL packs</a>.</p>
+<h3 id="write-a-codeql-query-and-upload-it-to-your-repository" tabindex="-1"><span id="h-write-a-codeql-query-and-upload-it-to-your-repository"></span><a class="heading-link" target="_blank" rel="external nofollow noopener noreferrer" href="https://blog.github.com/security/adding-custom-codeql-queries-to-code-scanning/#write-a-codeql-query-and-upload-it-to-your-repository">Write a CodeQL query and upload it to your repository<span aria-hidden="true" class="heading-link-symbol"></span></a></h3>
+<p><a target="_blank" rel="external nofollow noopener noreferrer" href="https://blog.github.com/developer-skills/github/codeql-zero-to-hero-part-2-getting-started-with-codeql/">CodeQL zero to hero part 2: Getting started with CodeQL</a> introduces how to write CodeQL queries in more depth. In short: get a CodeQL database of your codebase, write queries in the folder with a CodeQL pack in the VS Code CodeQL Starter Workspace and run them against the codebase, then either upload the pack and queries to the repository with an advanced code scanning setup or publish the pack and reference it in the CodeQL configuration.</p>
+<p>In the "Separate CodeQL configuration file" section we described a CodeQL configuration, which we paste here again for easier reference:</p>
+<p><code>.github/codeql/codeql-config.yml</code></p>
+<pre data-scroll-label="YAML code"><code class="hljs language-yaml"><span class="hljs-attr">name:</span> <span class="hljs-string">"Advanced CodeQL config"</span>
+
+<p><span class="hljs-attr">queries:</span><br>    <span class="hljs-bullet">-</span> <span class="hljs-attr">uses:</span> <span class="hljs-string">security-extended</span><br>    <span class="hljs-bullet">-</span> <span class="hljs-attr">uses:</span> <span class="hljs-string">.&#x2F;.github&#x2F;codeql-queries&#x2F;cpp-queries</span><br><span class="hljs-attr">query-filters:</span><br>  <span class="hljs-bullet">-</span> <span class="hljs-attr">exclude:</span><br>      <span class="hljs-attr">id:</span><br>        <span class="hljs-bullet">-</span> <span class="hljs-string">cpp&#x2F;openssl-heartbleed</span><br>        <span class="hljs-bullet">-</span> <span class="hljs-string">cpp&#x2F;cgi-xss</span><br></p></code></pre><p></p>
+<p>The configuration uses queries stored in the repository in the <code>./.github/codeql-queries/cpp-queries</code>. For example, <code>exiv2</code> uses queries stored in <a target="_blank" rel="external nofollow noopener noreferrer" href="https://github.com/Exiv2/exiv2/tree/95e9f03b7ffb95083900a0e19c9bfbb64d4ca29e/.github/codeql-queries/exiv2-cpp-queries"><code>exiv2-cpp-queries</code> folder</a>.</p>
+<h3 id="publish-queries-as-a-ql-pack-for-others-to-use" tabindex="-1"><span id="h-publish-queries-as-a-ql-pack-for-others-to-use"></span><a class="heading-link" target="_blank" rel="external nofollow noopener noreferrer" href="https://blog.github.com/security/adding-custom-codeql-queries-to-code-scanning/#publish-queries-as-a-ql-pack-for-others-to-use">Publish queries as a QL pack for others to use<span aria-hidden="true" class="heading-link-symbol"></span></a></h3>
+<p>Note that if you plan to use the queries you’ve written in only one repository, you don’t need to publish the CodeQL pack. The queries can live in the repository and be referenced by the CodeQL actions workflow directly, which is what we described in the "Separate CodeQL configuration file" section. See <a target="_blank" rel="external nofollow noopener noreferrer" href="https://docs.github.com/code-security/how-tos/find-and-fix-code-vulnerabilities/scan-from-the-command-line/publish-and-use-packs">more information on publishing QL packs</a>.</p>
+<h2 id="next-steps" tabindex="-1"><span id="h-next-steps"></span><a class="heading-link" target="_blank" rel="external nofollow noopener noreferrer" href="https://blog.github.com/security/adding-custom-codeql-queries-to-code-scanning/#next-steps">Next steps<span aria-hidden="true" class="heading-link-symbol"></span></a></h2>
+<p>When you have your advanced code scanning configuration ready, you can <a target="_blank" rel="external nofollow noopener noreferrer" href="https://docs.github.com/code-security/how-tos/secure-at-scale/configure-organization-security/configure-specific-tools/configuring-advanced-setup-for-code-scanning-with-codeql-at-scale">enable it in your organization at scale</a>. If you use the default setup, you can also <a target="_blank" rel="external nofollow noopener noreferrer" href="https://docs.github.com/code-security/how-tos/secure-at-scale/configure-organization-security/configure-specific-tools/code-scanning-at-scale">enable it at scale</a>.</p>
+<p>For another look on CodeQL and Code Scanning, also check out <a target="_blank" rel="external nofollow noopener noreferrer" href="https://appsec.guide/docs/static-analysis/codeql/">this great CodeQL guide</a> by Trail of Bits.</p>
+<p>The post <a target="_blank" rel="external nofollow noopener noreferrer" href="https://blog.github.com/security/adding-custom-codeql-queries-to-code-scanning/">Adding custom CodeQL queries to Code Scanning</a> appeared first on <a target="_blank" rel="external nofollow noopener noreferrer" href="https://blog.github.com">The GitHub Blog</a>.</p>
+</div>
+
+<div>
+<div class="tag-plugin link dis-select"><a class="link-card plain" title="Adding custom CodeQL queries to Code Scanning" href="https://blog.github.com/security/adding-custom-codeql-queries-to-code-scanning/" target="_blank" rel="external nofollow noopener noreferrer"><div class="left"><span class="title">Adding custom CodeQL queries to Code Scanning</span><span class="desc fs12">https://blog.github.com/security/adding-custom-codeql-queries-to-code-scanning/</span></div><div class="right"><div class="lazy img" data-bg="https://static.mhuig.top/gh/cdn-x/placeholder@1.0.1/link/8f277b4ee0ecd.svg"></div></div></a></div>
+</div>
+
+
+
+<div class="article-footer reveal fs14"><section id="license"><div class="header"><span>许可协议</span></div><div class="body"><p>本文采用 <a target="_blank" rel="external nofollow noopener noreferrer" href="https://github.com/me-shaon/GLWTPL/blob/master/translations/LICENSE_zh-CN">GLWT（Good Luck With That，祝你好运）公共许可证</a> 许可协议。</p>
+</div></section></div>
+
+</article>
+
+<div class="related-wrap reveal" id="read-next"><section class="header cap theme"><span>接下来阅读</span></section><section class="body fs14"><a id="next" href="/rss/62b304b4.html">终于有一个工具，能够保存、打通所有AI 记忆了<span class="note">较早</span></a><div class="line"></div><a id="prev" href="/rss/b57ee057.html">Introducing GPT-Live-1.2 With Full-Duplex Video<span class="note">较新</span></a></section></div>
+
+
+<div class="related-wrap reveal" id="related-posts">
+    <section class="header">
+      <div class="title cap theme">您可能感兴趣的文章</div>
+    </section>
+    <section class="body">
+    <div class="related-posts"><a class="item" href="/rss/c31ffe9b.html" title="12 Years of the GitHub Security Bug Bounty Program"><div class="img"><img class="lazy" src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAABGdBTUEAALGPC/xhBQAAADhlWElmTU0AKgAAAAgAAYdpAAQAAAABAAAAGgAAAAAAAqACAAQAAAABAAAAAaADAAQAAAABAAAAAQAAAADa6r/EAAAAC0lEQVQIHWNgAAIAAAUAAY27m/MAAAAASUVORK5CYII=" data-src="https://picsum.photos/400/300?random=354"></div><span class="title">12 Years of the GitHub Security Bug Bounty Program</span></a><a class="item" href="/rss/9a7ad03a.html" title="Copilot Fusion: #1 Among Coding Agents, at One-Third the Cost"><div class="img"><img class="lazy" src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAABGdBTUEAALGPC/xhBQAAADhlWElmTU0AKgAAAAgAAYdpAAQAAAABAAAAGgAAAAAAAqACAAQAAAABAAAAAaADAAQAAAABAAAAAQAAAADa6r/EAAAAC0lEQVQIHWNgAAIAAAUAAY27m/MAAAAASUVORK5CYII=" data-src="https://cors.mhuig.top/?r=https://blog.github.com&url=https://blog.github.com/media/blog/copilot-fusion-1-among-coding-agents-at-one-third-the-cost/diagram.png"></div><span class="title">Copilot Fusion: #1 Among Coding Agents, at One-Third the Cost</span></a><a class="item" href="/rss/a98df79b.html" title="Creative Coding From Algoraves to Quantum Computing"><div class="img"><img class="lazy" src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAABGdBTUEAALGPC/xhBQAAADhlWElmTU0AKgAAAAgAAYdpAAQAAAABAAAAGgAAAAAAAqACAAQAAAABAAAAAaADAAQAAAABAAAAAQAAAADa6r/EAAAAC0lEQVQIHWNgAAIAAAUAAY27m/MAAAAASUVORK5CYII=" data-src="https://cors.mhuig.top/?r=https://blog.github.com&url=https://i.ytimg.com/vi/L9YOFAglB04/hqdefault.jpg"></div><span class="title">Creative Coding From Algoraves to Quantum Computing</span></a><a class="item" href="/rss/b48a5e43.html" title="GitHub Availability Report: November 2026"><div class="img"><img class="lazy" src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAABGdBTUEAALGPC/xhBQAAADhlWElmTU0AKgAAAAgAAYdpAAQAAAABAAAAGgAAAAAAAqACAAQAAAABAAAAAaADAAQAAAABAAAAAQAAAADa6r/EAAAAC0lEQVQIHWNgAAIAAAUAAY27m/MAAAAASUVORK5CYII=" data-src="https://cors.mhuig.top/?r=https://blog.github.com&url=https://blog.github.com/media/blog/github-availability-report-november-2026/0-nov9-actions-workflow-runs-failing.png"></div><span class="title">GitHub Availability Report: November 2026</span></a><a class="item" href="/rss/4a0d5110.html" title="How GitHub Copilot Fusion Can Save Energy on Coding Agent Tasks"><div class="img"><img class="lazy" src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAABGdBTUEAALGPC/xhBQAAADhlWElmTU0AKgAAAAgAAYdpAAQAAAABAAAAGgAAAAAAAqACAAQAAAABAAAAAaADAAQAAAABAAAAAQAAAADa6r/EAAAAC0lEQVQIHWNgAAIAAAUAAY27m/MAAAAASUVORK5CYII=" data-src="https://cors.mhuig.top/?r=https://blog.github.com&url=https://blog.github.com/media/blog/how-github-copilot-fusion-can-save-energy-on-coding-agent-tasks/cost-and-energy-per-attempt.png"></div><span class="title">How GitHub Copilot Fusion Can Save Energy on Coding Agent Tasks</span></a><a class="item" href="/rss/422c2819.html" title="How GitHub Copilot Fusion Picks a Model, and Other Questions From GitHub Copilot Day"><div class="img"><img class="lazy" src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAABGdBTUEAALGPC/xhBQAAADhlWElmTU0AKgAAAAgAAYdpAAQAAAABAAAAGgAAAAAAAqACAAQAAAABAAAAAaADAAQAAAABAAAAAQAAAADa6r/EAAAAC0lEQVQIHWNgAAIAAAUAAY27m/MAAAAASUVORK5CYII=" data-src="https://cors.mhuig.top/?r=https://blog.github.com&url=https://i.ytimg.com/vi/BGAVxG5_ybs/hqdefault.jpg"></div><span class="title">How GitHub Copilot Fusion Picks a Model, and Other Questions From GitHub Copilot Day</span></a><a class="item" href="/rss/d4f10fc5.html" title="How to Use Evals to Make GitHub Copilot More Effective"><div class="img"><img class="lazy" src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAABGdBTUEAALGPC/xhBQAAADhlWElmTU0AKgAAAAgAAYdpAAQAAAABAAAAGgAAAAAAAqACAAQAAAABAAAAAaADAAQAAAABAAAAAQAAAADa6r/EAAAAC0lEQVQIHWNgAAIAAAUAAY27m/MAAAAASUVORK5CYII=" data-src="https://picsum.photos/400/300?random=1480"></div><span class="title">How to Use Evals to Make GitHub Copilot More Effective</span></a><a class="item" href="/rss/dc9c01a4.html" title="Secure Your Repository in Two Minutes With Gh Secure"><div class="img"><img class="lazy" src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAABGdBTUEAALGPC/xhBQAAADhlWElmTU0AKgAAAAgAAYdpAAQAAAABAAAAGgAAAAAAAqACAAQAAAABAAAAAaADAAQAAAABAAAAAQAAAADa6r/EAAAAC0lEQVQIHWNgAAIAAAUAAY27m/MAAAAASUVORK5CYII=" data-src="https://cors.mhuig.top/?r=https://blog.github.com&url=https://blog.github.com/media/blog/secure-your-repository-in-two-minutes-gh-secure/image-gh-secure-features.png"></div><span class="title">Secure Your Repository in Two Minutes With Gh Secure</span></a><a class="item" href="/rss/b258abb5.html" title="Update on the May 2026 GitHub Security Incident"><div class="img"><img class="lazy" src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAABGdBTUEAALGPC/xhBQAAADhlWElmTU0AKgAAAAgAAYdpAAQAAAABAAAAGgAAAAAAAqACAAQAAAABAAAAAaADAAQAAAABAAAAAQAAAADa6r/EAAAAC0lEQVQIHWNgAAIAAAUAAY27m/MAAAAASUVORK5CYII=" data-src="https://picsum.photos/400/300?random=9795"></div><span class="title">Update on the May 2026 GitHub Security Incident</span></a><a class="item" href="/rss/391f0510.html" title="A Year in Milliseconds: 2026 Radar Year in Review"><div class="img"><img class="lazy" src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAABGdBTUEAALGPC/xhBQAAADhlWElmTU0AKgAAAAgAAYdpAAQAAAABAAAAGgAAAAAAAqACAAQAAAABAAAAAaADAAQAAAABAAAAAQAAAADa6r/EAAAAC0lEQVQIHWNgAAIAAAUAAY27m/MAAAAASUVORK5CYII=" data-src="https://picsum.photos/400/300?random=210"></div><span class="title">A Year in Milliseconds: 2026 Radar Year in Review</span></a><a class="item" href="/rss/d7f1c5d9.html" title="Ahead of the Deadline: How Cloudflare Is Upgrading Your Domain's Cryptography"><div class="img"><img class="lazy" src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAABGdBTUEAALGPC/xhBQAAADhlWElmTU0AKgAAAAgAAYdpAAQAAAABAAAAGgAAAAAAAqACAAQAAAABAAAAAaADAAQAAAABAAAAAQAAAADa6r/EAAAAC0lEQVQIHWNgAAIAAAUAAY27m/MAAAAASUVORK5CYII=" data-src="https://picsum.photos/400/300?random=9278"></div><span class="title">Ahead of the Deadline: How Cloudflare Is Upgrading Your Domain's Cryptography</span></a><a class="item" href="/rss/31b9f924.html" title="Bringing Consent-Aware Real User Monitoring to Cloudflare Zaraz"><div class="img"><img class="lazy" src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAABGdBTUEAALGPC/xhBQAAADhlWElmTU0AKgAAAAgAAYdpAAQAAAABAAAAGgAAAAAAAqACAAQAAAABAAAAAaADAAQAAAABAAAAAQAAAADa6r/EAAAAC0lEQVQIHWNgAAIAAAUAAY27m/MAAAAASUVORK5CYII=" data-src="https://picsum.photos/400/300?random=9910"></div><span class="title">Bringing Consent-Aware Real User Monitoring to Cloudflare Zaraz</span></a></div></section></div>
+
+
+
+
+
+      
+<footer class="page-footer reveal fs12"><hr><div class="sitemap"><div class="sitemap-group"><span class="fs14">RSS</span><a href="/">近期</a><a href="/categories/">分类</a><a href="/tags/">标签</a><a href="/archives/">归档</a></div><div class="sitemap-group"><span class="fs14">Support</span><a target="_blank" rel="noopener" href="https://blog.mhuig.top/">博客</a><a target="_blank" rel="noopener" href="https://ssl.mhuig.top/">SSL Status</a><a target="_blank" rel="external nofollow noopener noreferrer" href="https://mhuig.instatus.com/">Status Monitors</a></div><div class="sitemap-group"><span class="fs14">社交</span><a target="_blank" rel="noopener" href="https://blog.mhuig.top/pages/friends/">友链</a><a target="_blank" rel="noopener" href="https://blog.mhuig.top/pages/about/">留言板</a></div><div class="sitemap-group"><span class="fs14">更多</span><a target="_blank" rel="noopener" href="https://mhuig.top/">关于我</a><a target="_blank" rel="external nofollow noopener noreferrer" href="https://github.com/MHuiG">GitHub</a><a href="/contact/">Contact</a><a href="/privacy-policy/">隐私政策</a></div></div><div class="text"><p>本站由 <a target="_blank" rel="noopener" href="https://mhuig.top/">MHuiG</a> 使用 <a target="_blank" rel="external nofollow noopener noreferrer" href="https://github.com/xaoxuu/hexo-theme-stellar">Stellar</a> 主题创建，您可以在 <a target="_blank" rel="external nofollow noopener noreferrer" href="https://github.com/MHG-LAB/RSSBOX">GitHub</a> 找到本站源码<br>本博客所有文章除特别声明外，均采用 <a target="_blank" rel="external nofollow noopener noreferrer" href="https://github.com/me-shaon/GLWTPL/blob/master/translations/LICENSE_zh-CN">GLWT（Good Luck With That，祝你好运）公共许可证</a> 许可协议，转载请注明出处。</p>
+</div></footer>
+
+      <div class="float-panel mobile-only blur" style="display:none">
+  <button type="button" class="sidebar-toggle mobile" onclick="sidebar.toggle()">
+    <svg class="icon" style="width: 1em; height: 1em;vertical-align: middle;fill: currentColor;overflow: hidden;" viewbox="0 0 1024 1024" version="1.1" xmlns="http://www.w3.org/2000/svg" p-id="15301"><path d="M566.407 808.3c26.9-0.1 49.3-20.8 51.6-47.6-1.9-27.7-23.9-49.7-51.6-51.6h-412.6c-28.2-1.4-52.6 19.5-55.5 47.6 2.3 26.8 24.6 47.5 51.6 47.6h416.5v4z m309.3-249.9c26.9-0.1 49.3-20.8 51.6-47.6-2.2-26.8-24.6-47.5-51.6-47.6h-721.9c-27.7-2.8-52.5 17.4-55.3 45.1-0.1 0.8-0.1 1.7-0.2 2.5 0.9 27.2 23.6 48.5 50.7 47.6H875.707z m-103.1-245.9c26.9-0.1 49.3-20.8 51.6-47.6-0.4-28.3-23.2-51.1-51.5-51.6h-618.9c-29.5-1.1-54.3 21.9-55.5 51.4v0.2c1.4 27.8 25.2 49.2 53 47.8 0.8 0 1.7-0.1 2.5-0.2h618.8z" p-id="15302"/><path d="M566.407 808.3c26.9-0.1 49.3-20.8 51.6-47.6-1.9-27.7-23.9-49.7-51.6-51.6h-412.6c-28.2-1.4-52.6 19.5-55.5 47.6 1.9 27.7 23.9 49.7 51.6 51.6h416.5z m309.3-249.9c26.9-0.1 49.3-20.8 51.6-47.6-2.2-26.8-24.6-47.5-51.6-47.6h-721.9c-27.7-2.8-52.5 17.4-55.3 45.1-0.1 0.8-0.1 1.7-0.2 2.5 0.9 27.2 23.6 48.5 50.7 47.6H875.707z m-103.1-245.9c26.9-0.1 49.3-20.8 51.6-47.6-0.4-28.3-23.2-51.1-51.5-51.6h-618.9c-29.5-1.1-54.3 21.9-55.5 51.4v0.2c1.4 27.8 25.2 49.2 53 47.8 0.8 0 1.7-0.1 2.5-0.2h618.8z" p-id="15303"/></svg>
+  </button>
+</div>
+
+    </div>
+  </div>
+  <div class="scripts">
+    <script type="text/javascript">
+  stellar = {
+    // 懒加载 css https://github.com/filamentgroup/loadCSS
+    loadCSS: (href, before, media, attributes) => {
+      var doc = window.document;
+      var ss = doc.createElement("link");
+      var ref;
+      if (before) {
+        ref = before;
+      } else {
+        var refs = (doc.body || doc.getElementsByTagName("head")[0]).childNodes;
+        ref = refs[refs.length - 1];
+      }
+      var sheets = doc.styleSheets;
+      if (attributes) {
+        for (var attributeName in attributes) {
+          if (attributes.hasOwnProperty(attributeName)) {
+            ss.setAttribute(attributeName, attributes[attributeName]);
+          }
+        }
+      }
+      ss.rel = "stylesheet";
+      ss.href = href;
+      ss.media = "only x";
+      function ready(cb) {
+        if (doc.body) {
+          return cb();
+        }
+        setTimeout(function () {
+          ready(cb);
+        });
+      }
+      ready(function () {
+        ref.parentNode.insertBefore(ss, before ? ref : ref.nextSibling);
+      });
+      var onloadcssdefined = function (cb) {
+        var resolvedHref = ss.href;
+        var i = sheets.length;
+        while (i--) {
+          if (sheets[i].href === resolvedHref) {
+            return cb();
+          }
+        }
+        setTimeout(function () {
+          onloadcssdefined(cb);
+        });
+      };
+      function loadCB() {
+        if (ss.addEventListener) {
+          ss.removeEventListener("load", loadCB);
+        }
+        ss.media = media || "all";
+      }
+      if (ss.addEventListener) {
+        ss.addEventListener("load", loadCB);
+      }
+      ss.onloadcssdefined = onloadcssdefined;
+      onloadcssdefined(loadCB);
+      return ss;
+    },
+
+    // 从 butterfly 和 volantis 获得灵感
+    loadScript: (src, opt) => new Promise((resolve, reject) => {
+      var script = document.createElement('script');
+      script.src = src;
+      if (opt) {
+        for (let key of Object.keys(opt)) {
+          script[key] = opt[key]
+        }
+      } else {
+        // 默认异步，如果需要同步，第二个参数传入 {} 即可
+        script.async = true
+      }
+      script.onerror = reject
+      script.onload = script.onreadystatechange = function() {
+        const loadState = this.readyState
+        if (loadState && loadState !== 'loaded' && loadState !== 'complete') return
+        script.onload = script.onreadystatechange = null
+        resolve()
+      }
+      document.head.appendChild(script)
+    }),
+
+    // https://github.com/jerryc127/hexo-theme-butterfly
+    jQuery: (fn) => {
+      if (typeof jQuery === 'undefined') {
+        stellar.loadScript(stellar.plugins.jQuery).then(fn)
+      } else {
+        fn()
+      }
+    }
+  };
+  stellar.github = 'https://github.com/xaoxuu/hexo-theme-stellar/tree/1.9.0';
+  stellar.config = {
+    date_suffix: {
+      just: '刚刚',
+      min: '分钟前',
+      hour: '小时前',
+      day: '天前',
+      month: '个月前',
+    },
+  };
+
+  // required plugins (only load if needs)
+  stellar.plugins = {
+    jQuery: 'https://static.mhuig.top/npm/jquery@3.5.1/dist/jquery.min.js',
+    sitesjs: '/js/plugins/sites.js',
+    friendsjs: '/js/plugins/friends.js',
+  };
+
+  // optional plugins
+  if ('true' == 'true') {
+    stellar.plugins.lazyload = Object.assign({"enable":true,"js":"https://static.mhuig.top/npm/vanilla-lazyload@17.3.1/dist/lazyload.min.js","transition":"blur"});
+  }
+  if ('true' == 'true') {
+    stellar.plugins.swiper = Object.assign({"enable":true,"css":"https://unpkg.com/swiper@6/swiper-bundle.min.css","js":"https://unpkg.com/swiper@6/swiper-bundle.min.js"});
+  }
+  if ('' == 'true') {
+    stellar.plugins.scrollreveal = Object.assign({"enable":null,"js":"https://static.mhuig.top/npm/scrollreveal@4.0.9/dist/scrollreveal.min.js","distance":"8px","duration":500,"interval":100,"scale":1});
+  }
+  if ('true' == 'true') {
+    stellar.plugins.preload = Object.assign({"enable":true,"service":"flying_pages","instant_page":"https://static.mhuig.top/gh/volantis-x/cdn-volantis@4.1.2/js/instant_page.js","flying_pages":"https://static.mhuig.top/gh/gijo-varghese/flying-pages@2.1.2/flying-pages.min.js"});
+  }
+  if ('true' == 'true') {
+    stellar.plugins.fancybox = Object.assign({"enable":true,"js":"https://static.mhuig.top/npm/@fancyapps/ui@4.0/dist/fancybox.umd.js","css":"https://static.mhuig.top/npm/@fancyapps/ui@4.0/dist/fancybox.css","selector":".swiper-slide img,article.content img"});
+  }
+  if ('false' == 'true') {
+    stellar.plugins.heti = Object.assign({"enable":false,"css":"https://unpkg.com/heti/umd/heti.min.css","js":"https://unpkg.com/heti/umd/heti-addon.min.js"});
+  }
+</script>
+
+<!-- required -->
+
+  
+<script src="/js/main.js" async></script>
+
+
+
+<!-- optional -->
+
+
+
+<!-- inject -->
+
+
+  </div>
+</body>
+</html>

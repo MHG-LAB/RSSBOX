@@ -1,0 +1,295 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+
+<head>
+  <meta name="generator" content="Hexo 6.3.0">
+  <meta charset="utf-8">
+  
+
+  <meta http-equiv="x-dns-prefetch-control" content="on">
+  <link rel="dns-prefetch" href="https://fastly.jsdelivr.net">
+  <link rel="preconnect" href="https://fastly.jsdelivr.net" crossorigin>
+  <link rel="dns-prefetch" href="//unpkg.com">
+
+  <meta name="renderer" content="webkit">
+  <meta name="force-rendering" content="webkit">
+  <meta http-equiv="X-UA-Compatible" content="IE=Edge,chrome=1">
+  <meta name="HandheldFriendly" content="True">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
+  <meta name="theme-color" content="#f8f8f8">
+  <title>Observing BGP During an RPKI Outage - RSSBOX</title>
+
+  
+    <meta name="description" content="This article, co-authored by Cloudflare Senior Principal Network Engineer Bryton Herdes and Ties de Kock of RIPE NCC, was originally published on the website of RIPE Labs, a publication and experimen">
+<meta property="og:type" content="article">
+<meta property="og:title" content="Observing BGP During an RPKI Outage">
+<meta property="og:url" content="https://rssbox.mhuig.top/rss/a951fdf5.html">
+<meta property="og:site_name" content="RSSBOX">
+<meta property="og:description" content="This article, co-authored by Cloudflare Senior Principal Network Engineer Bryton Herdes and Ties de Kock of RIPE NCC, was originally published on the website of RIPE Labs, a publication and experimen">
+<meta property="og:locale" content="zh_CN">
+<meta property="article:published_time" content="2026-12-18T16:45:08.000Z">
+<meta property="article:modified_time" content="2026-12-18T16:45:08.000Z">
+<meta property="article:author" content="MHuiG">
+<meta property="article:tag" content="These Blogs">
+<meta property="article:tag" content="Cloudflare">
+<meta name="twitter:card" content="summary_large_image">
+  
+  
+
+  <!-- feed -->
+  
+    <link rel="alternate" href="/atom.xml" title="RSSBOX" type="application/atom+xml">
+  
+
+  
+    
+<link rel="stylesheet" href="/css/main.css">
+
+  
+
+  
+
+  
+
+  
+
+
+  
+</head>
+
+<body>
+  
+
+
+
+
+  <div class="l_body" id="start">
+    <aside class="l_left" layout="post">
+    
+
+
+<header class="header">
+
+<div class="logo-wrap"><a class="avatar" target="_blank" rel="noopener" href="https://mhuig.top/"><div class="bg" style="opacity:0;background-image:url(https://static.mhuig.top/gh/cdn-x/placeholder@1.0.2/avatar/round/rainbow64@3x.webp);"></div><img no-lazy class="avatar" src="/avatar.png" onerror="javascript:this.classList.add('error');this.src='https://static.mhuig.top/gh/cdn-x/placeholder@1.0.1/image/2659360.svg';"></a><a class="title" href="/"><div class="main">RSSBOX</div><div class="sub normal cap">MHuiGのRSS订阅</div><div class="sub hover cap" style="opacity:0">rssbox.mhuig.top</div></a></div>
+<nav class="menu dis-select"><a class="nav-item active" href="/">RSS</a><a class="nav-item" target="_blank" rel="noopener" href="https://blog.mhuig.top/">博客</a><a class="nav-item" target="_blank" rel="noopener" href="https://mhuig.top/">关于</a></nav></header>
+
+<div class="widgets">
+
+<div class="widget-wrap single" id="toc"><div class="widget-header cap dis-select"><span class="name">本文目录</span></div><div class="widget-body fs14"><div class="doc-tree active"><ol class="toc"><li class="toc-item toc-level-2"><a class="toc-link"><span class="toc-text">Propagation of RPKI information to Relying Parties (RPs)</span></a></li><li class="toc-item toc-level-2"><a class="toc-link"><span class="toc-text">The impact on BGP</span></a><ol class="toc-child"><li class="toc-item toc-level-3"><a class="toc-link"><span class="toc-text">RPKI Invalid prefixes becoming visible</span></a></li><li class="toc-item toc-level-3"><a class="toc-link"><span class="toc-text">Loss of visibility and churn for RPKI Valid prefixes</span></a></li></ol></li><li class="toc-item toc-level-2"><a class="toc-link"><span class="toc-text">Lessons learned</span></a></li></ol></div></div></div>
+
+
+</div>
+<footer class="footer dis-select"><div class="social-wrap"><a class="social" href="https://github.com/MHuiG" target="_blank" rel="external nofollow noopener noreferrer"><img class="lazy" src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAABGdBTUEAALGPC/xhBQAAADhlWElmTU0AKgAAAAgAAYdpAAQAAAABAAAAGgAAAAAAAqACAAQAAAABAAAAAaADAAQAAAABAAAAAQAAAADa6r/EAAAAC0lEQVQIHWNgAAIAAAUAAY27m/MAAAAASUVORK5CYII=" data-src="https://static.mhuig.top/gh/cdn-x/placeholder@1.0.3/social/08a41b181ce68.svg"></a><a class="social" href="https://music.163.com/#/user/home?id=63035382" target="_blank" rel="external nofollow noopener noreferrer"><img class="lazy" src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAABGdBTUEAALGPC/xhBQAAADhlWElmTU0AKgAAAAgAAYdpAAQAAAABAAAAGgAAAAAAAqACAAQAAAABAAAAAaADAAQAAAABAAAAAQAAAADa6r/EAAAAC0lEQVQIHWNgAAIAAAUAAY27m/MAAAAASUVORK5CYII=" data-src="https://static.mhuig.top/gh/cdn-x/placeholder@1.0.3/social/3845874.svg"></a><a class="social" href="/contact/" rel="noopener noreferrer"><img class="lazy" src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAABGdBTUEAALGPC/xhBQAAADhlWElmTU0AKgAAAAgAAYdpAAQAAAABAAAAGgAAAAAAAqACAAQAAAABAAAAAaADAAQAAAABAAAAAQAAAADa6r/EAAAAC0lEQVQIHWNgAAIAAAUAAY27m/MAAAAASUVORK5CYII=" data-src="https://static.mhuig.top/gh/cdn-x/placeholder@1.0.3/social/a1b00e20f425d.svg"></a></div></footer>
+
+    </aside>
+    <div class="l_main">
+      
+
+      
+
+
+<div class="bread-nav fs12"><div id="breadcrumb"><a class="cap breadcrumb" href="/">主页</a><span class="sep"></span><a class="cap breadcrumb" href="/">文章</a><span class="sep"></span><a class="cap breadcrumb-link" href="/categories/these-blogs/">These Blogs</a> <span class="sep"></span> <a class="cap breadcrumb-link" href="/categories/these-blogs/cloudflare/">Cloudflare</a></div><div id="post-meta">发布于&nbsp;<time datetime="2026-12-18T16:45:08.000Z">2026-12-19</time></div></div>
+
+<article class="content md post">
+<h1 class="article-title"><span>Observing BGP During an RPKI Outage</span></h1>
+<div>
+<p><em>This article, co-authored by Cloudflare Senior Principal Network Engineer Bryton Herdes and <a target="_blank" rel="external nofollow noopener noreferrer" href="https://labs.ripe.net/author/ties/"><span style="text-decoration:underline">Ties de Kock</span></a> of RIPE NCC, was originally <a target="_blank" rel="external nofollow noopener noreferrer" href="https://labs.ripe.net/author/next-hopself/observing-bgp-during-the-november-rpki-incident/"><span style="text-decoration:underline">published</span></a> on the website of RIPE Labs, a publication and experimentation platform created by the RIPE NCC (Réseaux IP Européens Network Coordination Centre).</em></p><p>On November 18, 2026, something went wrong with the renewal of the RIPE Network Coordination Centre (NCC)’s <a target="_blank" rel="external nofollow noopener noreferrer" href="https://www.ripe.net/manage-ips-and-asns/resource-management/rpki/what-is-rpki/"><span style="text-decoration:underline">Resource Public Key Infrastructure (RPKI)</span></a> trust anchor (TA) certificate. RIPE NCC is the Regional Internet Registry (RIR) for Europe, the Middle East, and parts of Central Asia. In an <a target="_blank" rel="external nofollow noopener noreferrer" href="https://labs.ripe.net/author/job/engineering-for-continuity-in-rpki-certification/"><span style="text-decoration:underline">article on RIPE Labs</span></a>, Job Snijders and Tim Bruijnzeels explained what happened and showed how changes to the protocol, or actions taken by operators to improve the resiliency of RPKI validation, such as deploying diverse validator implementations, could help mitigate similar incidents in the future.</p><p>Although we tend to think of RPKI in terms of <a target="_blank" rel="external nofollow noopener noreferrer" href="https://www.ripe.net/manage-ips-and-asns/resource-management/rpki/bgp-origin-validation/"><span style="text-decoration:underline">routing security</span></a>, the incident highlighted just how important it has become to the stability of Internet routing too. In this article, we look at what happened in Border Gateway Protocol (BGP) during the incident.</p><h2>Propagation of RPKI information to Relying Parties (RPs)</h2><p>To understand what we saw in BGP, let’s first look at the timing around the certificate renewal. The certificate was signed with a validity period starting at 14:25:43 UTC on November 18. However, it entered the publication process at 14:10:02 UTC that same day.</p><pre><code>$ openssl x509 -in ripe-ncc-ta.cer -noout -text 
+Certificate:
+  Data:
+    Version: 3 (0x2)
+    Serial Number: 301 (0x12d)
+    Signature Algorithm: sha256WithRSAEncryption
+    Issuer: CN=ripe-ncc-ta
+    Validity
+      Not Before: Nov 18 14:25:43 2026 GMT
+      Not After : Feb 18 14:25:43 2027 GMT
+    Subject: CN=ripe-ncc-ta</code></pre><p>This means that it was visible to relying parties for up to 15 minutes <em>before</em> it was valid.</p><p>The publication process has multiple steps before RPKI objects become visible to routers. Below is a diagram of these important steps in the order that they need to be executed:</p><!-- unsupported block: image --><p>A Relying Party starts its validation process by downloading the TA certificate for each trust anchor. The TA certificate is available at a well-known URL specified in the Trust Anchor Locator (TAL) file. In the case of the RIPE NCC, this is an HTTPS URL, with rsync as a backup.</p><p>But what happens when, as was the case on November 18, an RP downloads a certificate that’s not yet valid? Elsewhere in the RPKI, when a manifest is invalid or incomplete, the RP should continue to use the most recent manifest that was validated, along with all objects listed on it. This is the “failed-fetch” behavior defined in <a target="_blank" rel="external nofollow noopener noreferrer" href="https://www.rfc-editor.org/info/rfc9286/"><span style="text-decoration:underline">RFC 9286</span></a>. The TA certificate was the only object in RPKI for which no such behavior was defined. And since it sits at the root of the tree, if something goes wrong, <strong>everything </strong>under that trust anchor disappears from the validation result.</p><p>The risk posed by an invalid TA certificate has been known for some time. In the initial RPKI standards, only <a target="_blank" rel="external nofollow noopener noreferrer" href="https://linux.die.net/man/1/rsync"><span style="text-decoration:underline">rsync</span></a> was used for these URLs. But this left the door open for attackers to switch out one certificate for another. And while HTTPS was added in 2019 (<a target="_blank" rel="external nofollow noopener noreferrer" href="https://www.rfc-editor.org/info/rfc8630/"><span style="text-decoration:underline">RFC 8630</span></a>), attackers can still force a downgrade to rsync.</p><p>For this reason, in February 2022, the risk posed by an invalid trust anchor certificate was disclosed to RP developers, together with mitigations. This led to <a target="_blank" rel="external nofollow noopener noreferrer" href="https://www.rfc-editor.org/info/rfc10097/"><span style="text-decoration:underline">RFC 10097</span></a>, which was published on November 18 — the very day of the incident. RFC 10097 defines tiebreaking rules that mitigate the risk of a replay attack involving an old certificate, or of not-yet-valid certificates breaking RPKI validation.</p><p>How RPs responded on November 18 therefore depended on whether they had implemented these safeguards.</p><p>To evaluate how many RPs were impacted, we turned to the access logs of the trust anchor certificate. In these logs we see that the number of relying parties that retrieved the new, not-yet-valid certificate rises over time. We can also see when those RPs returned to download the certificate again, giving us an indication of when they would have recovered the RIPE NCC’s Validated ROA (Route Origin Authorization) Payloads (VRPs).</p><!-- unsupported block: image --><p>When you compare this to the output of validators that we were monitoring for other projects (<a target="_blank" rel="external nofollow noopener noreferrer" href="https://ripe89.ripe.net/presentations/76-rpki-flutter-ripe89-emileaben.pdf"><span style="text-decoration:underline">RPKI flutter</span></a> and <a target="_blank" rel="external nofollow noopener noreferrer" href="https://rerpki.rpki.net/"><span style="text-decoration:underline">ReRPKI - ROA change response time measurements at TU Dresden</span></a>), we see that the affected periods fit the window we see in the web server logs.</p><p>Even though other relying party implementations may have been impacted, we will focus on <a target="_blank" rel="external nofollow noopener noreferrer" href="https://nlnetlabs.nl/projects/routinator/about/"><span style="text-decoration:underline">Routinator</span></a>. Routinator has the biggest market share and, at the time of the incident, had not yet implemented RFC 10097. The second most widely implemented, <a target="_blank" rel="external nofollow noopener noreferrer" href="https://www.rpki-client.org/"><span style="text-decoration:underline">rpki-client</span></a>, had been patched since version 9.1, released in June 2024.</p><p>As a result, when Routinator failed to retrieve a valid RIPE TA certificate on November 18, RPKI validation was broken for many networks using the software.</p><h2>The impact on BGP</h2><p>Let’s turn to the BGP data to analyze how the Internet was affected. For this we used route collector data.</p><p>The BGP data analysis was done on data from all <a target="_blank" rel="external nofollow noopener noreferrer" href="https://www.ripe.net/analyse/internet-measurements/routing-information-service-ris/"><span style="text-decoration:underline">Routing Information Service (RIS)</span></a> collectors. In order to reconstruct the currently active peers, you need to know what BGP sessions are active. We did this by parsing all BGP messages from all peers, including notification and state-change messages. Those message types are not present in RouteViews update files, so we opted to use only RIPE RIS data feeds for this analysis. This analysis only uses data for BGP sessions that were stable throughout the day to reduce noise in the dataset.</p><p>We used one snapshot of the VRPs from before the incident to determine the RPKI Route Origin Validation (RPKI-ROV) state of prefixes throughout the day.</p><p>In analyzing the BGP data, and considering the nature of the incident itself, we expect a couple of things to happen for prefixes covered by ROAs under the RIPE CA (Certificate Authority):</p><ol><li>Previously RPKI <em>Invalid</em> routes will move to a <em>NotFound</em> state.</li><li>Previously RPKI <em>Valid</em> routes will move to a <em>NotFound</em> state.</li></ol><p>Let’s begin by taking a look at both.</p><h3>RPKI Invalid prefixes becoming visible</h3><p>For the duration of the incident, some previously <em>Invalid</em> routes would have become visible to networks relying on validators that had yet to implement RFC 10097.</p><p>To understand the overall impact and activity during this incident, we looked at the BGP data, first for the increased visibility of <em>Invalid </em>prefixes.</p><!-- unsupported block: image --><p>Above, we show the number of invalid announcements (prefix+origin pairs) and the number of paths RIS sees towards those announcements. We see thousands of additional <em>Invalid</em> prefixes suddenly become visible to RIS route collectors.</p><p>We also looked into the reason why the prefixes were RPKI <em>Invalid</em> in terms of origin AS (Autonomous System) or maxLength of the ROAs.</p><!-- unsupported block: image --><p>Many of these prefixes are originated with the <em>correct<strong> </strong></em>BGP origin AS, but an <em>incorrect</em> maxLength.</p><p>Some of these announcements may be an attempt at <a target="_blank" rel="external nofollow noopener noreferrer" href="https://nanog.org/events/nanog-98/content/5843/"><span style="text-decoration:underline">traffic engineering between networks</span></a>. Normally, they would propagate no further, but in the absence of the relevant VRPs, they were able to do so. Others may simply be accidental announcements that the covering ROA would normally render <em>Invalid</em>. Either way, <em>Invalid</em> processing was broken during this incident and many more prefixes became visible that would normally be hidden from BGP, which is an expected side effect of failing open with RPKI-ROV.</p><h3>Loss of visibility and churn for RPKI Valid prefixes</h3><p>Next, we wanted to understand the changes that came from <em>Valid</em> prefixes transitioning to the <em>NotFound </em>RPKI status. With a move from <em>Valid </em>to <em>NotFound</em>, one may assume that there should not be a change in routing at all — the prefixes should already be reachable in both the <em>Valid</em> and <em>NotFound </em>status, as RPKI-ROV is perpetually in a state of partial deployment. However, we wanted to explore two questions to verify this assumption:</p><ol><li>Did any previously <em>Valid </em>prefixes become unreachable when they entered the <em>NotFound</em> state? This would suggest some providers reject <em>NotFound </em>prefixes in their filters facing customers, instead of accepting both <em>Valid and NotFound.</em></li><li>Was there increased BGP churn involving the previously <em>Valid</em> prefixes during the incident? UPDATE churn can be caused when a network tags the RPKI status into External BGP (eBGP) announcements with path attributes (e.g., communities), and the prefixes change between RPKI states. This practice is discouraged for the reasons outlined in <a target="_blank" rel="external nofollow noopener noreferrer" href="https://www.rfc-editor.org/info/rfc10102/"><span style="text-decoration:underline">RFC 10102</span></a>.</li></ol><p>We first looked at the total volume of BGP UPDATEs during the incident, and it was far beyond the surrounding hours’ load, and far beyond the usual volume on the 10 days before and after.</p><!-- unsupported block: image --><p>These UPDATEs include <em>Invalid</em>, <em>Valid</em>, and <em>NotFound</em> prefixes. This would include, for example, the routing convergence around RPKI <em>Invalid</em> prefixes moving to the <em>NotFound</em> state and becoming visible and the subsequent <a target="_blank" rel="external nofollow noopener noreferrer" href="https://blog.cloudflare.com/going-bgp-zombie-hunting"><span style="text-decoration:underline">path hunting</span></a> for the newly visible routes as networks updated their VRPs.</p><p>We wanted to drill into the <em>Valid</em> prefixes only for this part of the investigation. When we did so, we found that some previously <em>Valid</em> prefixes had become invisible, meaning they were filtered out by an upstream network that rejects routes in the <em>NotFound</em> state.</p><!-- unsupported block: image --><p>To find RPKI <em>Valid</em> routes that went invisible, we looked for routes that were visible one hour prior to the incident and disappeared during the incident. At most, 85 <em>Valid </em>prefixes became invisible when they entered the <em>NotFound </em>state.</p><p>Rejecting routes in the <em>NotFound </em>state is risky and not recommended, since an RPKI failure, or something as simple as your RTR (RPKI-to-Router) sessions going down on routers, takes down traffic for customers. Most operators are not willing to accept that risk, and failing open with RPKI and accepting <em>NotFound</em> prefixes is the most common practice.<em> </em></p><p>Looking specifically at BGP UPDATEs involving changes to RPKI state community tags on previously <em>Valid</em> prefixes, we see a surprisingly high level of churn.</p><!-- unsupported block: image --><p>In the first wave (red), there are prefixes losing their BGP community that some networks are tagging to represent a <em>Valid</em> state of RPKI. In the second wave (blue), prefixes regain the BGP communities when they become <em>Valid </em>again.</p><p>We were able to attribute some of these updates to the networks that are setting them, shown below by AS number and the timing of their UPDATEs.</p><!-- unsupported block: image --><p>This is the perfect example of some networks storing the RPKI validation state in BGP, which creates unnecessary churn in BGP as a result.</p><h2>Lessons learned</h2><p>We’ve already looked at how implementing <a target="_blank" rel="external nofollow noopener noreferrer" href="https://www.rfc-editor.org/info/rfc10097/"><span style="text-decoration:underline">RFC 10097</span></a> and deploying diverse validator implementations could help mitigate the effects of similar incidents. But there are also lessons to be learned about BGP route filtering during an RPKI outage.</p><p>The RPKI <em>Invalid</em> prefixes that were covered by the RIPE CA and poked their heads out show the true value of RPKI-ROV. We are protected by RPKI, and misorigination mistakes or malicious hijack attempts are concealed from networks that validate routes. In this incident, the<em> Invalids</em> became more widely visible as <em>NotFound </em>prefixes that most networks accept, as designed when there is an RPKI outage.</p><p>Regarding the BGP prefixes that became fully invisible during the incident, failing open is still the safest way to go about implementing RPKI-based validation. If <em>NotFound</em> is the validation result for a prefix, the prefix should be accepted and not rejected. This prevents a complete outage for the prefixes that enter the <em>NotFound</em> state. To avoid this type of complete outage for prefixes, networks should fail open when running RPKI-ROV by accepting <strong>both</strong> RPKI <em>Valid</em> and <em>NotFound </em>prefixes.</p><p>Additionally, storing RPKI validation states in transitive BGP attributes such as communities is harmful to Internet routing. During this incident, prefixes previously in a <em>Valid</em> state that moved to <em>NotFound </em>should have caused zero churn. Instead, because of some networks tagging validation state into BGP and propagating the routes externally, there was a lot of unnecessary churn for paths on the Internet. We recommend that networks follow the guidance of <a target="_blank" rel="external nofollow noopener noreferrer" href="https://www.rfc-editor.org/info/rfc10102/"><span style="text-decoration:underline">RFC 10102 (BCP 250)</span></a> and stop storing RPKI state in routes propagated to eBGP neighbors.</p>
+</div>
+
+<div>
+<div class="tag-plugin link dis-select"><a class="link-card plain" title="Observing BGP during an RPKI outage" href="https://blog.cloudflare.com/bgp-during-rpki-outage/" target="_blank" rel="external nofollow noopener noreferrer"><div class="left"><span class="title">Observing BGP during an RPKI outage</span><span class="desc fs12">https://blog.cloudflare.com/bgp-during-rpki-outage/</span></div><div class="right"><div class="lazy img" data-bg="https://static.mhuig.top/gh/cdn-x/placeholder@1.0.1/link/8f277b4ee0ecd.svg"></div></div></a></div>
+</div>
+
+
+
+<div class="article-footer reveal fs14"><section id="license"><div class="header"><span>许可协议</span></div><div class="body"><p>本文采用 <a target="_blank" rel="external nofollow noopener noreferrer" href="https://github.com/me-shaon/GLWTPL/blob/master/translations/LICENSE_zh-CN">GLWT（Good Luck With That，祝你好运）公共许可证</a> 许可协议。</p>
+</div></section></div>
+
+</article>
+
+<div class="related-wrap reveal" id="read-next"><section class="header cap theme"><span>接下来阅读</span></section><section class="body fs14"><a id="next" href="/rss/1ab5322f.html">Google’s 2026 Year in Review: Research Breakthroughs for the Agentic Era<span class="note">较早</span></a><div class="line"></div><a id="prev" href="/rss/45e60d2c.html">英伟达被曝再“收紧”或拖慢芯片交付：要求“新云”审查“客户的客户”、上报违规线索<span class="note">较新</span></a></section></div>
+
+
+<div class="related-wrap reveal" id="related-posts">
+    <section class="header">
+      <div class="title cap theme">您可能感兴趣的文章</div>
+    </section>
+    <section class="body">
+    <div class="related-posts"><a class="item" href="/rss/391f0510.html" title="A Year in Milliseconds: 2026 Radar Year in Review"><div class="img"><img class="lazy" src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAABGdBTUEAALGPC/xhBQAAADhlWElmTU0AKgAAAAgAAYdpAAQAAAABAAAAGgAAAAAAAqACAAQAAAABAAAAAaADAAQAAAABAAAAAQAAAADa6r/EAAAAC0lEQVQIHWNgAAIAAAUAAY27m/MAAAAASUVORK5CYII=" data-src="https://picsum.photos/400/300?random=210"></div><span class="title">A Year in Milliseconds: 2026 Radar Year in Review</span></a><a class="item" href="/rss/d7f1c5d9.html" title="Ahead of the Deadline: How Cloudflare Is Upgrading Your Domain's Cryptography"><div class="img"><img class="lazy" src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAABGdBTUEAALGPC/xhBQAAADhlWElmTU0AKgAAAAgAAYdpAAQAAAABAAAAGgAAAAAAAqACAAQAAAABAAAAAaADAAQAAAABAAAAAQAAAADa6r/EAAAAC0lEQVQIHWNgAAIAAAUAAY27m/MAAAAASUVORK5CYII=" data-src="https://picsum.photos/400/300?random=9278"></div><span class="title">Ahead of the Deadline: How Cloudflare Is Upgrading Your Domain's Cryptography</span></a><a class="item" href="/rss/31b9f924.html" title="Bringing Consent-Aware Real User Monitoring to Cloudflare Zaraz"><div class="img"><img class="lazy" src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAABGdBTUEAALGPC/xhBQAAADhlWElmTU0AKgAAAAgAAYdpAAQAAAABAAAAGgAAAAAAAqACAAQAAAABAAAAAaADAAQAAAABAAAAAQAAAADa6r/EAAAAC0lEQVQIHWNgAAIAAAUAAY27m/MAAAAASUVORK5CYII=" data-src="https://picsum.photos/400/300?random=9910"></div><span class="title">Bringing Consent-Aware Real User Monitoring to Cloudflare Zaraz</span></a><a class="item" href="/rss/fcaa3e85.html" title="Building for the Next Era: Updates to Cloudflare’s Privacy Policy and Subscription Agreements"><div class="img"><img class="lazy" src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAABGdBTUEAALGPC/xhBQAAADhlWElmTU0AKgAAAAgAAYdpAAQAAAABAAAAGgAAAAAAAqACAAQAAAABAAAAAaADAAQAAAABAAAAAQAAAADa6r/EAAAAC0lEQVQIHWNgAAIAAAUAAY27m/MAAAAASUVORK5CYII=" data-src="https://picsum.photos/400/300?random=8063"></div><span class="title">Building for the Next Era: Updates to Cloudflare’s Privacy Policy and Subscription Agreements</span></a><a class="item" href="/rss/1b28ca61.html" title="Cloudflare’s Forced Withdrawal of 1.1.1.1 From Belgium"><div class="img"><img class="lazy" src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAABGdBTUEAALGPC/xhBQAAADhlWElmTU0AKgAAAAgAAYdpAAQAAAABAAAAGgAAAAAAAqACAAQAAAABAAAAAaADAAQAAAABAAAAAQAAAADa6r/EAAAAC0lEQVQIHWNgAAIAAAUAAY27m/MAAAAASUVORK5CYII=" data-src="https://picsum.photos/400/300?random=1420"></div><span class="title">Cloudflare’s Forced Withdrawal of 1.1.1.1 From Belgium</span></a><a class="item" href="/rss/c90cf933.html" title="Introducing Cloud Workload Security: A Policy Check Before Cloud Changes"><div class="img"><img class="lazy" src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAABGdBTUEAALGPC/xhBQAAADhlWElmTU0AKgAAAAgAAYdpAAQAAAABAAAAGgAAAAAAAqACAAQAAAABAAAAAaADAAQAAAABAAAAAQAAAADa6r/EAAAAC0lEQVQIHWNgAAIAAAUAAY27m/MAAAAASUVORK5CYII=" data-src="https://picsum.photos/400/300?random=5400"></div><span class="title">Introducing Cloud Workload Security: A Policy Check Before Cloud Changes</span></a><a class="item" href="/rss/da5933e1.html" title="Making Sites Using Cloudflare Easier to Find"><div class="img"><img class="lazy" src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAABGdBTUEAALGPC/xhBQAAADhlWElmTU0AKgAAAAgAAYdpAAQAAAABAAAAGgAAAAAAAqACAAQAAAABAAAAAaADAAQAAAABAAAAAQAAAADa6r/EAAAAC0lEQVQIHWNgAAIAAAUAAY27m/MAAAAASUVORK5CYII=" data-src="https://picsum.photos/400/300?random=2808"></div><span class="title">Making Sites Using Cloudflare Easier to Find</span></a><a class="item" href="/rss/be50d0fa.html" title="Open-Sourcing Infire: Lessons From Building an Inference Engine in Rust"><div class="img"><img class="lazy" src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAABGdBTUEAALGPC/xhBQAAADhlWElmTU0AKgAAAAgAAYdpAAQAAAABAAAAGgAAAAAAAqACAAQAAAABAAAAAaADAAQAAAABAAAAAQAAAADa6r/EAAAAC0lEQVQIHWNgAAIAAAUAAY27m/MAAAAASUVORK5CYII=" data-src="https://picsum.photos/400/300?random=3032"></div><span class="title">Open-Sourcing Infire: Lessons From Building an Inference Engine in Rust</span></a><a class="item" href="/rss/8d19cc0b.html" title="Open-Sourcing the New Security-Audit Skill: Built From the Bugs We Found and the Ones We Missed"><div class="img"><img class="lazy" src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAABGdBTUEAALGPC/xhBQAAADhlWElmTU0AKgAAAAgAAYdpAAQAAAABAAAAGgAAAAAAAqACAAQAAAABAAAAAaADAAQAAAABAAAAAQAAAADa6r/EAAAAC0lEQVQIHWNgAAIAAAUAAY27m/MAAAAASUVORK5CYII=" data-src="https://picsum.photos/400/300?random=9308"></div><span class="title">Open-Sourcing the New Security-Audit Skill: Built From the Bugs We Found and the Ones We Missed</span></a><a class="item" href="/rss/61944286.html" title="Programmable Flow Protection Is Now Generally Available"><div class="img"><img class="lazy" src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAABGdBTUEAALGPC/xhBQAAADhlWElmTU0AKgAAAAgAAYdpAAQAAAABAAAAGgAAAAAAAqACAAQAAAABAAAAAaADAAQAAAABAAAAAQAAAADa6r/EAAAAC0lEQVQIHWNgAAIAAAUAAY27m/MAAAAASUVORK5CYII=" data-src="https://picsum.photos/400/300?random=2314"></div><span class="title">Programmable Flow Protection Is Now Generally Available</span></a><a class="item" href="/rss/2f1a4a9b.html" title="What We Learned From Scaling Git to 40 Million Repos in 3 Months"><div class="img"><img class="lazy" src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAABGdBTUEAALGPC/xhBQAAADhlWElmTU0AKgAAAAgAAYdpAAQAAAABAAAAGgAAAAAAAqACAAQAAAABAAAAAaADAAQAAAABAAAAAQAAAADa6r/EAAAAC0lEQVQIHWNgAAIAAAUAAY27m/MAAAAASUVORK5CYII=" data-src="https://picsum.photos/400/300?random=4589"></div><span class="title">What We Learned From Scaling Git to 40 Million Repos in 3 Months</span></a><a class="item" href="/rss/6248d931.html" title="So Much Crawling Goes to Waste. We Looked at How to Make It Smarter."><div class="img"><img class="lazy" src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAABGdBTUEAALGPC/xhBQAAADhlWElmTU0AKgAAAAgAAYdpAAQAAAABAAAAGgAAAAAAAqACAAQAAAABAAAAAaADAAQAAAABAAAAAQAAAADa6r/EAAAAC0lEQVQIHWNgAAIAAAUAAY27m/MAAAAASUVORK5CYII=" data-src="https://picsum.photos/400/300?random=9590"></div><span class="title">So Much Crawling Goes to Waste. We Looked at How to Make It Smarter.</span></a><a class="item" href="/rss/2056ace5.html" title="Why Cloudflare Supports Freedom House's Freedom on the Net"><div class="img"><img class="lazy" src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAABGdBTUEAALGPC/xhBQAAADhlWElmTU0AKgAAAAgAAYdpAAQAAAABAAAAGgAAAAAAAqACAAQAAAABAAAAAaADAAQAAAABAAAAAQAAAADa6r/EAAAAC0lEQVQIHWNgAAIAAAUAAY27m/MAAAAASUVORK5CYII=" data-src="https://picsum.photos/400/300?random=798"></div><span class="title">Why Cloudflare Supports Freedom House's Freedom on the Net</span></a><a class="item" href="/rss/b9b6fd64.html" title="You Can't Leak an OIDC Token Your Worker Never Sees: OIDC Bindings for Workers"><div class="img"><img class="lazy" src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAABGdBTUEAALGPC/xhBQAAADhlWElmTU0AKgAAAAgAAYdpAAQAAAABAAAAGgAAAAAAAqACAAQAAAABAAAAAaADAAQAAAABAAAAAQAAAADa6r/EAAAAC0lEQVQIHWNgAAIAAAUAAY27m/MAAAAASUVORK5CYII=" data-src="https://picsum.photos/400/300?random=4205"></div><span class="title">You Can't Leak an OIDC Token Your Worker Never Sees: OIDC Bindings for Workers</span></a></div></section></div>
+
+
+
+
+
+      
+<footer class="page-footer reveal fs12"><hr><div class="sitemap"><div class="sitemap-group"><span class="fs14">RSS</span><a href="/">近期</a><a href="/categories/">分类</a><a href="/tags/">标签</a><a href="/archives/">归档</a></div><div class="sitemap-group"><span class="fs14">Support</span><a target="_blank" rel="noopener" href="https://blog.mhuig.top/">博客</a><a target="_blank" rel="noopener" href="https://ssl.mhuig.top/">SSL Status</a><a target="_blank" rel="external nofollow noopener noreferrer" href="https://mhuig.instatus.com/">Status Monitors</a></div><div class="sitemap-group"><span class="fs14">社交</span><a target="_blank" rel="noopener" href="https://blog.mhuig.top/pages/friends/">友链</a><a target="_blank" rel="noopener" href="https://blog.mhuig.top/pages/about/">留言板</a></div><div class="sitemap-group"><span class="fs14">更多</span><a target="_blank" rel="noopener" href="https://mhuig.top/">关于我</a><a target="_blank" rel="external nofollow noopener noreferrer" href="https://github.com/MHuiG">GitHub</a><a href="/contact/">Contact</a><a href="/privacy-policy/">隐私政策</a></div></div><div class="text"><p>本站由 <a target="_blank" rel="noopener" href="https://mhuig.top/">MHuiG</a> 使用 <a target="_blank" rel="external nofollow noopener noreferrer" href="https://github.com/xaoxuu/hexo-theme-stellar">Stellar</a> 主题创建，您可以在 <a target="_blank" rel="external nofollow noopener noreferrer" href="https://github.com/MHG-LAB/RSSBOX">GitHub</a> 找到本站源码<br>本博客所有文章除特别声明外，均采用 <a target="_blank" rel="external nofollow noopener noreferrer" href="https://github.com/me-shaon/GLWTPL/blob/master/translations/LICENSE_zh-CN">GLWT（Good Luck With That，祝你好运）公共许可证</a> 许可协议，转载请注明出处。</p>
+</div></footer>
+
+      <div class="float-panel mobile-only blur" style="display:none">
+  <button type="button" class="sidebar-toggle mobile" onclick="sidebar.toggle()">
+    <svg class="icon" style="width: 1em; height: 1em;vertical-align: middle;fill: currentColor;overflow: hidden;" viewbox="0 0 1024 1024" version="1.1" xmlns="http://www.w3.org/2000/svg" p-id="15301"><path d="M566.407 808.3c26.9-0.1 49.3-20.8 51.6-47.6-1.9-27.7-23.9-49.7-51.6-51.6h-412.6c-28.2-1.4-52.6 19.5-55.5 47.6 2.3 26.8 24.6 47.5 51.6 47.6h416.5v4z m309.3-249.9c26.9-0.1 49.3-20.8 51.6-47.6-2.2-26.8-24.6-47.5-51.6-47.6h-721.9c-27.7-2.8-52.5 17.4-55.3 45.1-0.1 0.8-0.1 1.7-0.2 2.5 0.9 27.2 23.6 48.5 50.7 47.6H875.707z m-103.1-245.9c26.9-0.1 49.3-20.8 51.6-47.6-0.4-28.3-23.2-51.1-51.5-51.6h-618.9c-29.5-1.1-54.3 21.9-55.5 51.4v0.2c1.4 27.8 25.2 49.2 53 47.8 0.8 0 1.7-0.1 2.5-0.2h618.8z" p-id="15302"/><path d="M566.407 808.3c26.9-0.1 49.3-20.8 51.6-47.6-1.9-27.7-23.9-49.7-51.6-51.6h-412.6c-28.2-1.4-52.6 19.5-55.5 47.6 1.9 27.7 23.9 49.7 51.6 51.6h416.5z m309.3-249.9c26.9-0.1 49.3-20.8 51.6-47.6-2.2-26.8-24.6-47.5-51.6-47.6h-721.9c-27.7-2.8-52.5 17.4-55.3 45.1-0.1 0.8-0.1 1.7-0.2 2.5 0.9 27.2 23.6 48.5 50.7 47.6H875.707z m-103.1-245.9c26.9-0.1 49.3-20.8 51.6-47.6-0.4-28.3-23.2-51.1-51.5-51.6h-618.9c-29.5-1.1-54.3 21.9-55.5 51.4v0.2c1.4 27.8 25.2 49.2 53 47.8 0.8 0 1.7-0.1 2.5-0.2h618.8z" p-id="15303"/></svg>
+  </button>
+</div>
+
+    </div>
+  </div>
+  <div class="scripts">
+    <script type="text/javascript">
+  stellar = {
+    // 懒加载 css https://github.com/filamentgroup/loadCSS
+    loadCSS: (href, before, media, attributes) => {
+      var doc = window.document;
+      var ss = doc.createElement("link");
+      var ref;
+      if (before) {
+        ref = before;
+      } else {
+        var refs = (doc.body || doc.getElementsByTagName("head")[0]).childNodes;
+        ref = refs[refs.length - 1];
+      }
+      var sheets = doc.styleSheets;
+      if (attributes) {
+        for (var attributeName in attributes) {
+          if (attributes.hasOwnProperty(attributeName)) {
+            ss.setAttribute(attributeName, attributes[attributeName]);
+          }
+        }
+      }
+      ss.rel = "stylesheet";
+      ss.href = href;
+      ss.media = "only x";
+      function ready(cb) {
+        if (doc.body) {
+          return cb();
+        }
+        setTimeout(function () {
+          ready(cb);
+        });
+      }
+      ready(function () {
+        ref.parentNode.insertBefore(ss, before ? ref : ref.nextSibling);
+      });
+      var onloadcssdefined = function (cb) {
+        var resolvedHref = ss.href;
+        var i = sheets.length;
+        while (i--) {
+          if (sheets[i].href === resolvedHref) {
+            return cb();
+          }
+        }
+        setTimeout(function () {
+          onloadcssdefined(cb);
+        });
+      };
+      function loadCB() {
+        if (ss.addEventListener) {
+          ss.removeEventListener("load", loadCB);
+        }
+        ss.media = media || "all";
+      }
+      if (ss.addEventListener) {
+        ss.addEventListener("load", loadCB);
+      }
+      ss.onloadcssdefined = onloadcssdefined;
+      onloadcssdefined(loadCB);
+      return ss;
+    },
+
+    // 从 butterfly 和 volantis 获得灵感
+    loadScript: (src, opt) => new Promise((resolve, reject) => {
+      var script = document.createElement('script');
+      script.src = src;
+      if (opt) {
+        for (let key of Object.keys(opt)) {
+          script[key] = opt[key]
+        }
+      } else {
+        // 默认异步，如果需要同步，第二个参数传入 {} 即可
+        script.async = true
+      }
+      script.onerror = reject
+      script.onload = script.onreadystatechange = function() {
+        const loadState = this.readyState
+        if (loadState && loadState !== 'loaded' && loadState !== 'complete') return
+        script.onload = script.onreadystatechange = null
+        resolve()
+      }
+      document.head.appendChild(script)
+    }),
+
+    // https://github.com/jerryc127/hexo-theme-butterfly
+    jQuery: (fn) => {
+      if (typeof jQuery === 'undefined') {
+        stellar.loadScript(stellar.plugins.jQuery).then(fn)
+      } else {
+        fn()
+      }
+    }
+  };
+  stellar.github = 'https://github.com/xaoxuu/hexo-theme-stellar/tree/1.9.0';
+  stellar.config = {
+    date_suffix: {
+      just: '刚刚',
+      min: '分钟前',
+      hour: '小时前',
+      day: '天前',
+      month: '个月前',
+    },
+  };
+
+  // required plugins (only load if needs)
+  stellar.plugins = {
+    jQuery: 'https://static.mhuig.top/npm/jquery@3.5.1/dist/jquery.min.js',
+    sitesjs: '/js/plugins/sites.js',
+    friendsjs: '/js/plugins/friends.js',
+  };
+
+  // optional plugins
+  if ('true' == 'true') {
+    stellar.plugins.lazyload = Object.assign({"enable":true,"js":"https://static.mhuig.top/npm/vanilla-lazyload@17.3.1/dist/lazyload.min.js","transition":"blur"});
+  }
+  if ('true' == 'true') {
+    stellar.plugins.swiper = Object.assign({"enable":true,"css":"https://unpkg.com/swiper@6/swiper-bundle.min.css","js":"https://unpkg.com/swiper@6/swiper-bundle.min.js"});
+  }
+  if ('' == 'true') {
+    stellar.plugins.scrollreveal = Object.assign({"enable":null,"js":"https://static.mhuig.top/npm/scrollreveal@4.0.9/dist/scrollreveal.min.js","distance":"8px","duration":500,"interval":100,"scale":1});
+  }
+  if ('true' == 'true') {
+    stellar.plugins.preload = Object.assign({"enable":true,"service":"flying_pages","instant_page":"https://static.mhuig.top/gh/volantis-x/cdn-volantis@4.1.2/js/instant_page.js","flying_pages":"https://static.mhuig.top/gh/gijo-varghese/flying-pages@2.1.2/flying-pages.min.js"});
+  }
+  if ('true' == 'true') {
+    stellar.plugins.fancybox = Object.assign({"enable":true,"js":"https://static.mhuig.top/npm/@fancyapps/ui@4.0/dist/fancybox.umd.js","css":"https://static.mhuig.top/npm/@fancyapps/ui@4.0/dist/fancybox.css","selector":".swiper-slide img,article.content img"});
+  }
+  if ('false' == 'true') {
+    stellar.plugins.heti = Object.assign({"enable":false,"css":"https://unpkg.com/heti/umd/heti.min.css","js":"https://unpkg.com/heti/umd/heti-addon.min.js"});
+  }
+</script>
+
+<!-- required -->
+
+  
+<script src="/js/main.js" async></script>
+
+
+
+<!-- optional -->
+
+
+
+<!-- inject -->
+
+
+  </div>
+</body>
+</html>
