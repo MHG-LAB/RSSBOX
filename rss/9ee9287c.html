@@ -1,0 +1,285 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+
+<head>
+  <meta name="generator" content="Hexo 6.3.0">
+  <meta charset="utf-8">
+  
+
+  <meta http-equiv="x-dns-prefetch-control" content="on">
+  <link rel="dns-prefetch" href="https://fastly.jsdelivr.net">
+  <link rel="preconnect" href="https://fastly.jsdelivr.net" crossorigin>
+  <link rel="dns-prefetch" href="//unpkg.com">
+
+  <meta name="renderer" content="webkit">
+  <meta name="force-rendering" content="webkit">
+  <meta http-equiv="X-UA-Compatible" content="IE=Edge,chrome=1">
+  <meta name="HandheldFriendly" content="True">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
+  <meta name="theme-color" content="#f8f8f8">
+  <title>How We Built UDP Flood Protection for Cloudflare Realtime - RSSBOX</title>
+
+  
+    <meta name="description" content="Cloudflare Realtime is a toolkit that lets developers build highly performant, worldwide real-time products. This post is related to two of the underlying services: The first is stun.cloudflare.com,">
+<meta property="og:type" content="article">
+<meta property="og:title" content="How We Built UDP Flood Protection for Cloudflare Realtime">
+<meta property="og:url" content="https://rssbox.mhuig.top/rss/9ee9287c.html">
+<meta property="og:site_name" content="RSSBOX">
+<meta property="og:description" content="Cloudflare Realtime is a toolkit that lets developers build highly performant, worldwide real-time products. This post is related to two of the underlying services: The first is stun.cloudflare.com,">
+<meta property="og:locale" content="zh_CN">
+<meta property="article:published_time" content="2026-12-22T18:28:16.000Z">
+<meta property="article:modified_time" content="2026-12-22T18:28:16.000Z">
+<meta property="article:author" content="MHuiG">
+<meta property="article:tag" content="These Blogs">
+<meta property="article:tag" content="Cloudflare">
+<meta name="twitter:card" content="summary_large_image">
+  
+  
+
+  <!-- feed -->
+  
+    <link rel="alternate" href="/atom.xml" title="RSSBOX" type="application/atom+xml">
+  
+
+  
+    
+<link rel="stylesheet" href="/css/main.css">
+
+  
+
+  
+
+  
+
+  
+
+
+  
+</head>
+
+<body>
+  
+
+
+
+
+  <div class="l_body" id="start">
+    <aside class="l_left" layout="post">
+    
+
+
+<header class="header">
+
+<div class="logo-wrap"><a class="avatar" target="_blank" rel="noopener" href="https://mhuig.top/"><div class="bg" style="opacity:0;background-image:url(https://static.mhuig.top/gh/cdn-x/placeholder@1.0.2/avatar/round/rainbow64@3x.webp);"></div><img no-lazy class="avatar" src="/avatar.png" onerror="javascript:this.classList.add('error');this.src='https://static.mhuig.top/gh/cdn-x/placeholder@1.0.1/image/2659360.svg';"></a><a class="title" href="/"><div class="main">RSSBOX</div><div class="sub normal cap">MHuiGのRSS订阅</div><div class="sub hover cap" style="opacity:0">rssbox.mhuig.top</div></a></div>
+<nav class="menu dis-select"><a class="nav-item active" href="/">RSS</a><a class="nav-item" target="_blank" rel="noopener" href="https://blog.mhuig.top/">博客</a><a class="nav-item" target="_blank" rel="noopener" href="https://mhuig.top/">关于</a></nav></header>
+
+<div class="widgets">
+
+<div class="widget-wrap single" id="toc"><div class="widget-header cap dis-select"><span class="name">本文目录</span></div><div class="widget-body fs14"><div class="doc-tree active"><ol class="toc"><li class="toc-item toc-level-2"><a class="toc-link"><span class="toc-text">Are UDP floods still a thing?</span></a></li><li class="toc-item toc-level-2"><a class="toc-link"><span class="toc-text">STUN&#x2F;TURN is not like HTTP</span></a></li><li class="toc-item toc-level-2"><a class="toc-link"><span class="toc-text">Last time a shared rate limit hurt everyone</span></a></li><li class="toc-item toc-level-2"><a class="toc-link"><span class="toc-text">Blocking noise</span></a></li><li class="toc-item toc-level-2"><a class="toc-link"><span class="toc-text">We filter packets really fast</span></a></li><li class="toc-item toc-level-2"><a class="toc-link"><span class="toc-text">Deploying the packet filter in production</span></a></li><li class="toc-item toc-level-2"><a class="toc-link"><span class="toc-text">eBPF for the win</span></a></li></ol></div></div></div>
+
+
+</div>
+<footer class="footer dis-select"><div class="social-wrap"><a class="social" href="https://github.com/MHuiG" target="_blank" rel="external nofollow noopener noreferrer"><img class="lazy" src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAABGdBTUEAALGPC/xhBQAAADhlWElmTU0AKgAAAAgAAYdpAAQAAAABAAAAGgAAAAAAAqACAAQAAAABAAAAAaADAAQAAAABAAAAAQAAAADa6r/EAAAAC0lEQVQIHWNgAAIAAAUAAY27m/MAAAAASUVORK5CYII=" data-src="https://static.mhuig.top/gh/cdn-x/placeholder@1.0.3/social/08a41b181ce68.svg"></a><a class="social" href="https://music.163.com/#/user/home?id=63035382" target="_blank" rel="external nofollow noopener noreferrer"><img class="lazy" src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAABGdBTUEAALGPC/xhBQAAADhlWElmTU0AKgAAAAgAAYdpAAQAAAABAAAAGgAAAAAAAqACAAQAAAABAAAAAaADAAQAAAABAAAAAQAAAADa6r/EAAAAC0lEQVQIHWNgAAIAAAUAAY27m/MAAAAASUVORK5CYII=" data-src="https://static.mhuig.top/gh/cdn-x/placeholder@1.0.3/social/3845874.svg"></a><a class="social" href="/contact/" rel="noopener noreferrer"><img class="lazy" src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAABGdBTUEAALGPC/xhBQAAADhlWElmTU0AKgAAAAgAAYdpAAQAAAABAAAAGgAAAAAAAqACAAQAAAABAAAAAaADAAQAAAABAAAAAQAAAADa6r/EAAAAC0lEQVQIHWNgAAIAAAUAAY27m/MAAAAASUVORK5CYII=" data-src="https://static.mhuig.top/gh/cdn-x/placeholder@1.0.3/social/a1b00e20f425d.svg"></a></div></footer>
+
+    </aside>
+    <div class="l_main">
+      
+
+      
+
+
+<div class="bread-nav fs12"><div id="breadcrumb"><a class="cap breadcrumb" href="/">主页</a><span class="sep"></span><a class="cap breadcrumb" href="/">文章</a><span class="sep"></span><a class="cap breadcrumb-link" href="/categories/these-blogs/">These Blogs</a> <span class="sep"></span> <a class="cap breadcrumb-link" href="/categories/these-blogs/cloudflare/">Cloudflare</a></div><div id="post-meta">发布于&nbsp;<time datetime="2026-12-22T18:28:16.000Z">2026-12-23</time></div></div>
+
+<article class="content md post">
+<h1 class="article-title"><span>How We Built UDP Flood Protection for Cloudflare Realtime</span></h1>
+<div>
+<p><a target="_blank" rel="external nofollow noopener noreferrer" href="https://www.cloudflare.com/products/realtime/"><span style="text-decoration:underline">Cloudflare Realtime</span></a> is a toolkit that lets developers build highly performant, worldwide real-time products. This post is related to two of the underlying services: The first is <code>stun.cloudflare.com</code>, which is open to anyone on the Internet, and tells you the source IP address and port observed by the STUN server. If another peer can’t reach it, we provide a second service, <code>turn.cloudflare.com</code>, that relays data from one peer to the other. TURN is also <a target="_blank" rel="external nofollow noopener noreferrer" href="https://blog.cloudflare.com/webrtc-turn-using-anycast/"><span style="text-decoration:underline">reachable worldwide</span></a>, but requires authentication.</p><p>Both services <a target="_blank" rel="external nofollow noopener noreferrer" href="https://iceperf.com/"><span style="text-decoration:underline">are the most performant on the market</span></a>, but they need to be resilient, not just fast. To protect them, we built a network filter that drops traffic from very high-rate sources without adding any latency to other users relying on these services. Building a protection suitable for real-time products is challenging, since it must not introduce any latency for users. </p><p>Here’s how we built UDP protection for Realtime.</p><h2>Are UDP floods still a thing?</h2><p>DoS attacks can be nasty. The first time I suffered from one was when I was 15 years old, playing Call of Duty. For some reason, someone from the opposite team held a grudge against me. The guy managed to find my IP address and flood it with tens of thousands of packets per second, which was more than enough to bring my poor Wi-Fi down, my router overwhelmed by all this incoming traffic. Fast forward a few years, real-time products like multiplayer games or media servers are often targeted by such attacks because, contrary to classic HTTP traffic, real-time streaming involves ingesting and forwarding a really high throughput of traffic with as little latency as possible and most often uses UDP as its first-class citizen transport protocol. (See this article for more details about <a target="_blank" rel="external nofollow noopener noreferrer" href="https://www.cloudflare.com/learning/ddos/udp-flood-ddos-attack/"><span style="text-decoration:underline">UDP-based DoS attacks</span></a>.)<br><br>Our edge network is a natural fit for distributed media, which led us to introduce Cloudflare Realtime. Common <a target="_blank" rel="external nofollow noopener noreferrer" href="https://developers.cloudflare.com/realtime/sfu/examples/"><span style="text-decoration:underline">uses for it</span></a> are video conferencing, video game networking, or cloud gaming (my favorite demo is <a target="_blank" rel="external nofollow noopener noreferrer" href="https://developers.cloudflare.com/realtime/sfu/examples/cloud-gaming/"><span style="text-decoration:underline">our cloud gaming one</span></a>). Users connect to the nearest point of presence from among Cloudflare’s data centers in <a target="_blank" rel="external nofollow noopener noreferrer" href="https://www.cloudflare.com/network/"><span style="text-decoration:underline">more than 335 cities</span></a> around the world. Then, media segments travel between them over Cloudflare's backbone, not the public Internet. Our network is built for fast node-to-node data exchange, so traffic relayed between peers moves with very little added latency. At the time of writing, Cloudflare Realtime's average time to first byte is 4.2 ms between two peers, according to <a target="_blank" rel="external nofollow noopener noreferrer" href="https://iceperf.com"><span style="text-decoration:underline">iceperf.com</span></a>.</p><p>Cloudflare’s TURN service reached general availability in 2024 and has been battle-tested in production for a few years now. Today, this service relays traffic for many millions of concurrent gaming, video conferencing, and telephony users. Our STUN server can be used by anyone, without authentication, as a public service like our 1.1.1.1 DNS resolver.</p><p>This article will break down how we managed to make Cloudflare Realtime even stronger against UDP DoS attacks by using eBPF, a powerful Linux technology. We'll also cover the engineering challenges of building low-level protection at the edge.</p><h2>STUN/TURN is not like HTTP</h2><p>Before going deeper into the DoS protection itself, we need to introduce a family of network and media protocols called WebRTC. Feel free to skip this section if you are already familiar with these protocols.</p><p>WebRTC is a Web API in your browser and a set of protocols enabling browsers to send/receive audio, video, and any form of data in real time without a plugin. This standard relies on peer-to-peer connections for low-latency interactions. This is where two protocols, STUN and TURN, come into play. <a target="_blank" rel="external nofollow noopener noreferrer" href="https://www.rfc-editor.org/info/rfc5389/"><span style="text-decoration:underline">STUN</span></a> stands for Session Traversal Utilities for NAT, and is a protocol that helps people discover their own IP address, similar to a mirror. A STUN client sends a request to a STUN server called a "binding request" and the server answers with a "binding response," which contains the IP and port from where the binding request was sent.</p><!-- unsupported block: image --><p>A computer doesn't necessarily know its "public IP address" because it often sits behind a "NAT" (Network Address Translation). There are 3.7 billion public IPv4 addresses available in the world, which is not enough for every device connected to the Internet, so, to solve this issue, network engineers built NATs, which are devices that translate local IP addresses to public IP addresses. This way, multiple devices can share a few public IP addresses to access the Internet. STUN just returns the IP address where you can be reached by other people on the Internet, possibly to establish a peer-to-peer connection.</p><p>But sometimes, this connection fails. Some NATs don't allow inbound traffic from IP addresses that don't have an established connection with a device sitting behind the NAT, have other complex behaviors that NAT manufacturers introduced, or simply have firewalls that block the connection.</p><p>Therefore, the IETF designed a new protocol called TURN (Traversal Using Relays around NAT), which extends STUN. TURN requires clients to authenticate, but its main purpose is to make communication possible when a direct connection between peers fails. TURN servers act as relays, so peers do not need to connect to each other directly. Instead, they send traffic to a reachable TURN server, which forwards the packets to the other peer.</p><p>To use a TURN server, a client sends an Allocate request. If the request succeeds, the server reserves an allocation: a relayed transport address (a public IP address and port) on the server that is leased to the client for a limited time. When this relayed path is used, all traffic between the two peers, including media packets, goes through the TURN server, which forwards it to the other peer. TURN servers must also be publicly reachable, which is why Cloudflare provides the public endpoint <code>turn.cloudflare.com</code>.<br></p><!-- unsupported block: image --><p>TURN servers, especially with the kind of traffic we are dealing with, are very I/O intensive and need to be able to relay traffic as fast as possible to have the best quality of transmission possible. Just like 1.1.1.1, <code>turn.cloudflare.com</code> <a target="_blank" rel="external nofollow noopener noreferrer" href="https://blog.cloudflare.com/webrtc-turn-using-anycast/"><span style="text-decoration:underline">uses anycast</span></a> so users connect to the closest data center among the 335+ available and send packets from one peer to the other through our network.</p><h2>Last time a shared rate limit hurt everyone</h2><p>Their public nature can make TURN servers targets for attack, and Cloudflare experienced one such UDP flood burst in 2025. In that case, we detected an issue and raised an incident after video communication using TURN was being throttled. On our side we could see that there were a lot of packets being dropped, as if the connections of our customers were hitting a network throughput threshold. Our own DoS protection resulted in packet loss as if our service was under a DoS attack.</p><p>The root cause was not from our media services themselves, but the architecture of our edge servers. Every Cloudflare edge service sits under a <a target="_blank" rel="external nofollow noopener noreferrer" href="https://blog.cloudflare.com/deep-dive-cloudflare-autonomous-edge-ddos-protection/"><span style="text-decoration:underline">DoS protection called denial of service daemon (DoSD)</span></a>. UDP services such as our STUN and TURN servers are protected by a generic protection that defines a maximum number of packets per second that the service can answer. Without such protection, malicious hackers could attempt to use our infrastructure to attack other servers. These types of attacks are called "amplification attacks." Our STUN server amplification factor is a ratio of 1.5, meaning that a binding answer issued by <code>stun.cloudflare.com</code> is 50% bigger than the request. If an attacker spoofs the IP of a victim, they can flood this target with massive traffic coming from Cloudflare's infrastructure. To mitigate this, the DoS team built a threshold, dropping egress packets if the limit is crossed.</p><p>However, this simple protection has a major flaw: the rate limit budget is shared by every source, meaning that a single end user with enough power can hit this limit, affecting every other person using Cloudflare Realtime.<br></p><!-- unsupported block: image --><p>We increased the generic UDP limit to leave more headroom for legitimate traffic, but this incident made us realize that we needed a better fix for UDP floods. Realtime needed a smarter, protocol-specific protection against DoS attacks.</p><h2>Blocking noise</h2><p>STUN and TURN mainly run over UDP, although both also support TCP, and TLS over TCP, as fallbacks. The default port for STUN and TURN is 3478 (5349 for TLS), and restrictive firewalls often block these ports. To get around this, TURN servers are often also reachable on port 443, the HTTPS port, because firewalls almost never block it. In practice, Cloudflare's public TURN server, <code>turn.cloudflare.com</code>, listens on both port 3478 and port 443. Internet scanners quickly find these open ports and send large amounts of traffic to our servers that is neither valid STUN nor valid TURN. Attackers can also try to flood these servers with random UDP packets, since both ports accept UDP. To defend against this, we first built a custom packet filter.</p><p>The goal of this filter was to separate real user traffic from random packets that people send to fuzz publicly available Internet services or to run basic DoS attacks. The basic way to do so is to check that a packet follows the structure of a STUN/TURN message.</p><p></p><!-- unsupported block: image --><p>If incoming packets don't fit the structure above, the traffic from this source is most likely not STUN/TURN, so the packets can just be dropped. However, we still had a problem. Our goal was to make sure that packets get dropped as soon as possible in the Cloudflare infrastructure, in order to minimize resource consumption.</p><h2>We filter packets really fast</h2><p><a target="_blank" rel="external nofollow noopener noreferrer" href="https://blog.cloudflare.com/tag/ebpf/"><span style="text-decoration:underline">Cloudflare really likes eBPF</span></a>. Extended Berkeley Packet Filter is a Linux kernel technology that lets you run sandboxed hooks straight from the kernel. For example, you can filter traffic as soon as it goes through the network interface of our servers with eXpress data path, or <a target="_blank" rel="external nofollow noopener noreferrer" href="https://en.wikipedia.org/wiki/Express_Data_Path"><span style="text-decoration:underline">XDP</span></a>. Our edge infrastructure uses it extensively: we load balance traffic between servers in the same data center with <a target="_blank" rel="external nofollow noopener noreferrer" href="https://blog.cloudflare.com/unimog-cloudflares-edge-load-balancer/"><span style="text-decoration:underline">Unimog</span></a>, we built a super socket called <a target="_blank" rel="external nofollow noopener noreferrer" href="https://blog.cloudflare.com/tubular-fixing-the-socket-api-with-ebpf/"><span style="text-decoration:underline">tubular</span></a> with it, and we already filter DNS traffic at the resolver level thanks to eBPF.</p><!-- unsupported block: image --><p>XDP would be the perfect hook for the job because our hardware infrastructure supports it and it has the best performance of all the packet filtering techniques available with eBPF. Check our previous post on <a target="_blank" rel="external nofollow noopener noreferrer" href="https://blog.cloudflare.com/how-to-drop-10-million-packets"><span style="text-decoration:underline">benchmarking the different packet filters</span></a> that eBPF provides. But in our case, XDP is not the best option.</p><p>To understand why, let’s look at the life of a request in Cloudflare's edge servers. A packet sent to <code>turn.cloudflare.com</code> is routed to the closest Cloudflare data center using <a target="_blank" rel="external nofollow noopener noreferrer" href="https://www.cloudflare.com/learning/cdn/glossary/anycast-network/"><span style="text-decoration:underline">anycast</span></a>, then is load balanced thanks to Unimog, then is routed to the correct socket thanks to the Linux routing mechanism, and finally reaches our media servers through a <a target="_blank" rel="external nofollow noopener noreferrer" href="https://blog.cloudflare.com/tubular-fixing-the-socket-api-with-ebpf/"><span style="text-decoration:underline">tubular</span></a> socket.</p><!-- unsupported block: image --><p>We cannot use XDP to filter STUN/TURN packets since this would involve filtering the packet before the Linux routing mechanism. Thus, it would call our packet filter on <strong>every single packet</strong> going through the network interface, which is fairly dangerous. Any processing ahead of routing sits on the critical path for every packet, so it adds latency to all traffic bound for Cloudflare's edge: on the order of nanoseconds, but nanoseconds matter at this level. The only choice we have at this point is to use a hook that is called after Linux routing at the socket level. This is why we used the <a target="_blank" rel="external nofollow noopener noreferrer" href="https://docs.kernel.org/networking/filter.html"><span style="text-decoration:underline">socket filter BPF hook</span></a>. This hook is called right after Linux routes a packet to a socket, just before the packet reaches userspace. There, the eBPF program can decide to drop the packet or let it go as described before.</p><p>Making sure that packets are well formatted in STUN is pretty straightforward since it is a stateless protocol. You just have to make sure that the structure of the packet follows <a target="_blank" rel="external nofollow noopener noreferrer" href="https://www.rfc-editor.org/info/rfc8489/"><span style="text-decoration:underline">RFC 8489</span></a>. However, TURN is a bit trickier since it is stateful. As described before, with TURN you are leasing a port and address on a server: an allocation. So, to make sure that packets are correct, you need to make sure that data is sent to an existing allocation and thus you need to keep track of them. The state of these allocations is stored in the memory of the userspace TURN server, so we needed to find a way to let the eBPF program access this data.</p><!-- unsupported block: image --><p>In eBPF, you have data structures that let you exchange and persist data between the eBPF program and the userspace process that loads it. These data structures are called <a target="_blank" rel="external nofollow noopener noreferrer" href="https://docs.ebpf.io/linux/concepts/maps/"><span style="text-decoration:underline">maps</span></a>. Each time an allocation is created, updated, or deleted, the userspace replicates the state of the allocation in an eBPF map. This way, each time a media packet is sent through the TURN server, the eBPF packet filter can look up this map and make sure that the targeted allocation exists; otherwise, it drops the packet.</p><h2>Deploying the packet filter in production</h2><p>Cool, we now have a packet filter that is ready to be deployed to all of our edge servers. But could an incident like the one in 2025 still occur after we rolled out this new packet filter? Recall that the incident was caused by a shared DoS-protection limit on the egress path. During a traffic spike, the shared limit was exceeded, and packets were dropped. We added a per-end user rate limiter on every STUN/TURN request and dropped the noise from the traffic, which should reduce the load on the egress path.</p><p>Our public STUN server, <code>stun.cloudflare.com</code>, received hundreds of thousands of invalid packets over a 72-hour period between November 18 and 21, 2026. The usual is around 20,000 invalid packets per second, so something strange was happening these days. Most likely someone trying to hammer the public STUN server with invalid requests.</p><!-- unsupported block: image --><p>I checked our Grafana dashboards for our top detections of UDP DoS attacks to see if it was comparable to the chart earlier in this post from the 2025 incident.  Here are the results:</p><!-- unsupported block: image --><p>As you can see, there are still some spikes showing UDP bursts, but nothing comparable to what happened during the 2025 incident. This shows that the eBPF DoS protection we implemented truly relieves some pressure on the egress path of both STUN and TURN services.</p><h2>eBPF for the win</h2><p>Most of the technical ideas applied during this project came from our 2019 blog post “<a target="_blank" rel="external nofollow noopener noreferrer" href="https://blog.cloudflare.com/cloudflare-architecture-and-how-bpf-eats-the-world"><span style="text-decoration:underline">Cloudflare architecture and how BPF eats the world</span></a>” (this is a hidden gem of our blog, I highly recommend reading it). Marek Majkowski concluded his article with this: <em>Some say "software is eating the world," I would say that: "BPF is eating the software."</em> This project shows once again that this sentence is true. If you have to build some sort of DoS protection, it’s worth diving <a target="_blank" rel="external nofollow noopener noreferrer" href="https://ebpf.io/what-is-ebpf/"><span style="text-decoration:underline">into the rabbit hole that is eBPF</span></a>.</p><p>To learn more about Cloudflare Realtime, see the <a target="_blank" rel="external nofollow noopener noreferrer" href="https://developers.cloudflare.com/realtime/"><span style="text-decoration:underline">Realtime developer documentation</span></a>. If you run STUN/TURN servers or other real-time UDP services, share the DoS mitigations that have worked for you in the <a target="_blank" rel="external nofollow noopener noreferrer" href="https://community.cloudflare.com/"><span style="text-decoration:underline">Cloudflare Community</span></a> or on the <a target="_blank" rel="external nofollow noopener noreferrer" href="https://discord.com/invite/cloudflaredev"><span style="text-decoration:underline">Cloudflare Developers Discord</span></a>.</p>
+</div>
+
+<div>
+<div class="tag-plugin link dis-select"><a class="link-card plain" title="How we built UDP flood protection for Cloudflare Realtime" href="https://blog.cloudflare.com/dos-protection-stun-turn/" target="_blank" rel="external nofollow noopener noreferrer"><div class="left"><span class="title">How we built UDP flood protection for Cloudflare Realtime</span><span class="desc fs12">https://blog.cloudflare.com/dos-protection-stun-turn/</span></div><div class="right"><div class="lazy img" data-bg="https://static.mhuig.top/gh/cdn-x/placeholder@1.0.1/link/8f277b4ee0ecd.svg"></div></div></a></div>
+</div>
+
+
+
+<div class="article-footer reveal fs14"><section id="license"><div class="header"><span>许可协议</span></div><div class="body"><p>本文采用 <a target="_blank" rel="external nofollow noopener noreferrer" href="https://github.com/me-shaon/GLWTPL/blob/master/translations/LICENSE_zh-CN">GLWT（Good Luck With That，祝你好运）公共许可证</a> 许可协议。</p>
+</div></section></div>
+
+</article>
+
+<div class="related-wrap reveal" id="read-next"><section class="header cap theme"><span>接下来阅读</span></section><section class="body fs14"><a id="next" href="/rss/b4ed0935.html">Lessons From the Front Lines: Defending Against AI-Powered Cyber Attacks<span class="note">较早</span></a><div class="line"></div><a id="prev" href="/rss/f5d81da9.html">The New ChatGPT for Financial Services Gets Smarter With GPT-6.3 Astra<span class="note">较新</span></a></section></div>
+
+
+<div class="related-wrap reveal" id="related-posts">
+    <section class="header">
+      <div class="title cap theme">您可能感兴趣的文章</div>
+    </section>
+    <section class="body">
+    <div class="related-posts"><a class="item" href="/rss/391f0510.html" title="A Year in Milliseconds: 2026 Radar Year in Review"><div class="img"><img class="lazy" src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAABGdBTUEAALGPC/xhBQAAADhlWElmTU0AKgAAAAgAAYdpAAQAAAABAAAAGgAAAAAAAqACAAQAAAABAAAAAaADAAQAAAABAAAAAQAAAADa6r/EAAAAC0lEQVQIHWNgAAIAAAUAAY27m/MAAAAASUVORK5CYII=" data-src="https://picsum.photos/400/300?random=5869"></div><span class="title">A Year in Milliseconds: 2026 Radar Year in Review</span></a><a class="item" href="/rss/d7f1c5d9.html" title="Ahead of the Deadline: How Cloudflare Is Upgrading Your Domain's Cryptography"><div class="img"><img class="lazy" src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAABGdBTUEAALGPC/xhBQAAADhlWElmTU0AKgAAAAgAAYdpAAQAAAABAAAAGgAAAAAAAqACAAQAAAABAAAAAaADAAQAAAABAAAAAQAAAADa6r/EAAAAC0lEQVQIHWNgAAIAAAUAAY27m/MAAAAASUVORK5CYII=" data-src="https://picsum.photos/400/300?random=6957"></div><span class="title">Ahead of the Deadline: How Cloudflare Is Upgrading Your Domain's Cryptography</span></a><a class="item" href="/rss/fcaa3e85.html" title="Building for the Next Era: Updates to Cloudflare’s Privacy Policy and Subscription Agreements"><div class="img"><img class="lazy" src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAABGdBTUEAALGPC/xhBQAAADhlWElmTU0AKgAAAAgAAYdpAAQAAAABAAAAGgAAAAAAAqACAAQAAAABAAAAAaADAAQAAAABAAAAAQAAAADa6r/EAAAAC0lEQVQIHWNgAAIAAAUAAY27m/MAAAAASUVORK5CYII=" data-src="https://picsum.photos/400/300?random=7780"></div><span class="title">Building for the Next Era: Updates to Cloudflare’s Privacy Policy and Subscription Agreements</span></a><a class="item" href="/rss/9fbc5dff.html" title="Beyond Prefill-Decode: Scaling Open-Weight Multimodal LLMs With TEPD Disaggregation"><div class="img"><img class="lazy" src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAABGdBTUEAALGPC/xhBQAAADhlWElmTU0AKgAAAAgAAYdpAAQAAAABAAAAGgAAAAAAAqACAAQAAAABAAAAAaADAAQAAAABAAAAAQAAAADa6r/EAAAAC0lEQVQIHWNgAAIAAAUAAY27m/MAAAAASUVORK5CYII=" data-src="https://picsum.photos/400/300?random=8916"></div><span class="title">Beyond Prefill-Decode: Scaling Open-Weight Multimodal LLMs With TEPD Disaggregation</span></a><a class="item" href="/rss/e06a639c.html" title="Introducing Autonomous WAF: The Attack Is in the Pattern"><div class="img"><img class="lazy" src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAABGdBTUEAALGPC/xhBQAAADhlWElmTU0AKgAAAAgAAYdpAAQAAAABAAAAGgAAAAAAAqACAAQAAAABAAAAAaADAAQAAAABAAAAAQAAAADa6r/EAAAAC0lEQVQIHWNgAAIAAAUAAY27m/MAAAAASUVORK5CYII=" data-src="https://picsum.photos/400/300?random=1455"></div><span class="title">Introducing Autonomous WAF: The Attack Is in the Pattern</span></a><a class="item" href="/rss/c90cf933.html" title="Introducing Cloud Workload Security: A Policy Check Before Cloud Changes"><div class="img"><img class="lazy" src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAABGdBTUEAALGPC/xhBQAAADhlWElmTU0AKgAAAAgAAYdpAAQAAAABAAAAGgAAAAAAAqACAAQAAAABAAAAAaADAAQAAAABAAAAAQAAAADa6r/EAAAAC0lEQVQIHWNgAAIAAAUAAY27m/MAAAAASUVORK5CYII=" data-src="https://picsum.photos/400/300?random=8009"></div><span class="title">Introducing Cloud Workload Security: A Policy Check Before Cloud Changes</span></a><a class="item" href="/rss/f034a09.html" title="Introducing Global Rate Limiting"><div class="img"><img class="lazy" src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAABGdBTUEAALGPC/xhBQAAADhlWElmTU0AKgAAAAgAAYdpAAQAAAABAAAAGgAAAAAAAqACAAQAAAABAAAAAaADAAQAAAABAAAAAQAAAADa6r/EAAAAC0lEQVQIHWNgAAIAAAUAAY27m/MAAAAASUVORK5CYII=" data-src="https://picsum.photos/400/300?random=3322"></div><span class="title">Introducing Global Rate Limiting</span></a><a class="item" href="/rss/b4ed0935.html" title="Lessons From the Front Lines: Defending Against AI-Powered Cyber Attacks"><div class="img"><img class="lazy" src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAABGdBTUEAALGPC/xhBQAAADhlWElmTU0AKgAAAAgAAYdpAAQAAAABAAAAGgAAAAAAAqACAAQAAAABAAAAAaADAAQAAAABAAAAAQAAAADa6r/EAAAAC0lEQVQIHWNgAAIAAAUAAY27m/MAAAAASUVORK5CYII=" data-src="https://picsum.photos/400/300?random=975"></div><span class="title">Lessons From the Front Lines: Defending Against AI-Powered Cyber Attacks</span></a><a class="item" href="/rss/a951fdf5.html" title="Observing BGP During an RPKI Outage"><div class="img"><img class="lazy" src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAABGdBTUEAALGPC/xhBQAAADhlWElmTU0AKgAAAAgAAYdpAAQAAAABAAAAGgAAAAAAAqACAAQAAAABAAAAAaADAAQAAAABAAAAAQAAAADa6r/EAAAAC0lEQVQIHWNgAAIAAAUAAY27m/MAAAAASUVORK5CYII=" data-src="https://picsum.photos/400/300?random=8218"></div><span class="title">Observing BGP During an RPKI Outage</span></a><a class="item" href="/rss/61944286.html" title="Programmable Flow Protection Is Now Generally Available"><div class="img"><img class="lazy" src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAABGdBTUEAALGPC/xhBQAAADhlWElmTU0AKgAAAAgAAYdpAAQAAAABAAAAGgAAAAAAAqACAAQAAAABAAAAAaADAAQAAAABAAAAAQAAAADa6r/EAAAAC0lEQVQIHWNgAAIAAAUAAY27m/MAAAAASUVORK5CYII=" data-src="https://picsum.photos/400/300?random=8747"></div><span class="title">Programmable Flow Protection Is Now Generally Available</span></a><a class="item" href="/rss/be50d0fa.html" title="Open-Sourcing Infire: Lessons From Building an Inference Engine in Rust"><div class="img"><img class="lazy" src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAABGdBTUEAALGPC/xhBQAAADhlWElmTU0AKgAAAAgAAYdpAAQAAAABAAAAGgAAAAAAAqACAAQAAAABAAAAAaADAAQAAAABAAAAAQAAAADa6r/EAAAAC0lEQVQIHWNgAAIAAAUAAY27m/MAAAAASUVORK5CYII=" data-src="https://picsum.photos/400/300?random=8186"></div><span class="title">Open-Sourcing Infire: Lessons From Building an Inference Engine in Rust</span></a><a class="item" href="/rss/6248d931.html" title="So Much Crawling Goes to Waste. We Looked at How to Make It Smarter."><div class="img"><img class="lazy" src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAABGdBTUEAALGPC/xhBQAAADhlWElmTU0AKgAAAAgAAYdpAAQAAAABAAAAGgAAAAAAAqACAAQAAAABAAAAAaADAAQAAAABAAAAAQAAAADa6r/EAAAAC0lEQVQIHWNgAAIAAAUAAY27m/MAAAAASUVORK5CYII=" data-src="https://picsum.photos/400/300?random=3305"></div><span class="title">So Much Crawling Goes to Waste. We Looked at How to Make It Smarter.</span></a><a class="item" href="/rss/2f1a4a9b.html" title="What We Learned From Scaling Git to 40 Million Repos in 3 Months"><div class="img"><img class="lazy" src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAABGdBTUEAALGPC/xhBQAAADhlWElmTU0AKgAAAAgAAYdpAAQAAAABAAAAGgAAAAAAAqACAAQAAAABAAAAAaADAAQAAAABAAAAAQAAAADa6r/EAAAAC0lEQVQIHWNgAAIAAAUAAY27m/MAAAAASUVORK5CYII=" data-src="https://picsum.photos/400/300?random=3543"></div><span class="title">What We Learned From Scaling Git to 40 Million Repos in 3 Months</span></a><a class="item" href="/rss/b9b6fd64.html" title="You Can't Leak an OIDC Token Your Worker Never Sees: OIDC Bindings for Workers"><div class="img"><img class="lazy" src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAABGdBTUEAALGPC/xhBQAAADhlWElmTU0AKgAAAAgAAYdpAAQAAAABAAAAGgAAAAAAAqACAAQAAAABAAAAAaADAAQAAAABAAAAAQAAAADa6r/EAAAAC0lEQVQIHWNgAAIAAAUAAY27m/MAAAAASUVORK5CYII=" data-src="https://picsum.photos/400/300?random=5876"></div><span class="title">You Can't Leak an OIDC Token Your Worker Never Sees: OIDC Bindings for Workers</span></a></div></section></div>
+
+
+
+
+
+      
+<footer class="page-footer reveal fs12"><hr><div class="sitemap"><div class="sitemap-group"><span class="fs14">RSS</span><a href="/">近期</a><a href="/categories/">分类</a><a href="/tags/">标签</a><a href="/archives/">归档</a></div><div class="sitemap-group"><span class="fs14">Support</span><a target="_blank" rel="noopener" href="https://blog.mhuig.top/">博客</a><a target="_blank" rel="noopener" href="https://ssl.mhuig.top/">SSL Status</a><a target="_blank" rel="external nofollow noopener noreferrer" href="https://mhuig.instatus.com/">Status Monitors</a></div><div class="sitemap-group"><span class="fs14">社交</span><a target="_blank" rel="noopener" href="https://blog.mhuig.top/pages/friends/">友链</a><a target="_blank" rel="noopener" href="https://blog.mhuig.top/pages/about/">留言板</a></div><div class="sitemap-group"><span class="fs14">更多</span><a target="_blank" rel="noopener" href="https://mhuig.top/">关于我</a><a target="_blank" rel="external nofollow noopener noreferrer" href="https://github.com/MHuiG">GitHub</a><a href="/contact/">Contact</a><a href="/privacy-policy/">隐私政策</a></div></div><div class="text"><p>本站由 <a target="_blank" rel="noopener" href="https://mhuig.top/">MHuiG</a> 使用 <a target="_blank" rel="external nofollow noopener noreferrer" href="https://github.com/xaoxuu/hexo-theme-stellar">Stellar</a> 主题创建，您可以在 <a target="_blank" rel="external nofollow noopener noreferrer" href="https://github.com/MHG-LAB/RSSBOX">GitHub</a> 找到本站源码<br>本博客所有文章除特别声明外，均采用 <a target="_blank" rel="external nofollow noopener noreferrer" href="https://github.com/me-shaon/GLWTPL/blob/master/translations/LICENSE_zh-CN">GLWT（Good Luck With That，祝你好运）公共许可证</a> 许可协议，转载请注明出处。</p>
+</div></footer>
+
+      <div class="float-panel mobile-only blur" style="display:none">
+  <button type="button" class="sidebar-toggle mobile" onclick="sidebar.toggle()">
+    <svg class="icon" style="width: 1em; height: 1em;vertical-align: middle;fill: currentColor;overflow: hidden;" viewbox="0 0 1024 1024" version="1.1" xmlns="http://www.w3.org/2000/svg" p-id="15301"><path d="M566.407 808.3c26.9-0.1 49.3-20.8 51.6-47.6-1.9-27.7-23.9-49.7-51.6-51.6h-412.6c-28.2-1.4-52.6 19.5-55.5 47.6 2.3 26.8 24.6 47.5 51.6 47.6h416.5v4z m309.3-249.9c26.9-0.1 49.3-20.8 51.6-47.6-2.2-26.8-24.6-47.5-51.6-47.6h-721.9c-27.7-2.8-52.5 17.4-55.3 45.1-0.1 0.8-0.1 1.7-0.2 2.5 0.9 27.2 23.6 48.5 50.7 47.6H875.707z m-103.1-245.9c26.9-0.1 49.3-20.8 51.6-47.6-0.4-28.3-23.2-51.1-51.5-51.6h-618.9c-29.5-1.1-54.3 21.9-55.5 51.4v0.2c1.4 27.8 25.2 49.2 53 47.8 0.8 0 1.7-0.1 2.5-0.2h618.8z" p-id="15302"/><path d="M566.407 808.3c26.9-0.1 49.3-20.8 51.6-47.6-1.9-27.7-23.9-49.7-51.6-51.6h-412.6c-28.2-1.4-52.6 19.5-55.5 47.6 1.9 27.7 23.9 49.7 51.6 51.6h416.5z m309.3-249.9c26.9-0.1 49.3-20.8 51.6-47.6-2.2-26.8-24.6-47.5-51.6-47.6h-721.9c-27.7-2.8-52.5 17.4-55.3 45.1-0.1 0.8-0.1 1.7-0.2 2.5 0.9 27.2 23.6 48.5 50.7 47.6H875.707z m-103.1-245.9c26.9-0.1 49.3-20.8 51.6-47.6-0.4-28.3-23.2-51.1-51.5-51.6h-618.9c-29.5-1.1-54.3 21.9-55.5 51.4v0.2c1.4 27.8 25.2 49.2 53 47.8 0.8 0 1.7-0.1 2.5-0.2h618.8z" p-id="15303"/></svg>
+  </button>
+</div>
+
+    </div>
+  </div>
+  <div class="scripts">
+    <script type="text/javascript">
+  stellar = {
+    // 懒加载 css https://github.com/filamentgroup/loadCSS
+    loadCSS: (href, before, media, attributes) => {
+      var doc = window.document;
+      var ss = doc.createElement("link");
+      var ref;
+      if (before) {
+        ref = before;
+      } else {
+        var refs = (doc.body || doc.getElementsByTagName("head")[0]).childNodes;
+        ref = refs[refs.length - 1];
+      }
+      var sheets = doc.styleSheets;
+      if (attributes) {
+        for (var attributeName in attributes) {
+          if (attributes.hasOwnProperty(attributeName)) {
+            ss.setAttribute(attributeName, attributes[attributeName]);
+          }
+        }
+      }
+      ss.rel = "stylesheet";
+      ss.href = href;
+      ss.media = "only x";
+      function ready(cb) {
+        if (doc.body) {
+          return cb();
+        }
+        setTimeout(function () {
+          ready(cb);
+        });
+      }
+      ready(function () {
+        ref.parentNode.insertBefore(ss, before ? ref : ref.nextSibling);
+      });
+      var onloadcssdefined = function (cb) {
+        var resolvedHref = ss.href;
+        var i = sheets.length;
+        while (i--) {
+          if (sheets[i].href === resolvedHref) {
+            return cb();
+          }
+        }
+        setTimeout(function () {
+          onloadcssdefined(cb);
+        });
+      };
+      function loadCB() {
+        if (ss.addEventListener) {
+          ss.removeEventListener("load", loadCB);
+        }
+        ss.media = media || "all";
+      }
+      if (ss.addEventListener) {
+        ss.addEventListener("load", loadCB);
+      }
+      ss.onloadcssdefined = onloadcssdefined;
+      onloadcssdefined(loadCB);
+      return ss;
+    },
+
+    // 从 butterfly 和 volantis 获得灵感
+    loadScript: (src, opt) => new Promise((resolve, reject) => {
+      var script = document.createElement('script');
+      script.src = src;
+      if (opt) {
+        for (let key of Object.keys(opt)) {
+          script[key] = opt[key]
+        }
+      } else {
+        // 默认异步，如果需要同步，第二个参数传入 {} 即可
+        script.async = true
+      }
+      script.onerror = reject
+      script.onload = script.onreadystatechange = function() {
+        const loadState = this.readyState
+        if (loadState && loadState !== 'loaded' && loadState !== 'complete') return
+        script.onload = script.onreadystatechange = null
+        resolve()
+      }
+      document.head.appendChild(script)
+    }),
+
+    // https://github.com/jerryc127/hexo-theme-butterfly
+    jQuery: (fn) => {
+      if (typeof jQuery === 'undefined') {
+        stellar.loadScript(stellar.plugins.jQuery).then(fn)
+      } else {
+        fn()
+      }
+    }
+  };
+  stellar.github = 'https://github.com/xaoxuu/hexo-theme-stellar/tree/1.9.0';
+  stellar.config = {
+    date_suffix: {
+      just: '刚刚',
+      min: '分钟前',
+      hour: '小时前',
+      day: '天前',
+      month: '个月前',
+    },
+  };
+
+  // required plugins (only load if needs)
+  stellar.plugins = {
+    jQuery: 'https://static.mhuig.top/npm/jquery@3.5.1/dist/jquery.min.js',
+    sitesjs: '/js/plugins/sites.js',
+    friendsjs: '/js/plugins/friends.js',
+  };
+
+  // optional plugins
+  if ('true' == 'true') {
+    stellar.plugins.lazyload = Object.assign({"enable":true,"js":"https://static.mhuig.top/npm/vanilla-lazyload@17.3.1/dist/lazyload.min.js","transition":"blur"});
+  }
+  if ('true' == 'true') {
+    stellar.plugins.swiper = Object.assign({"enable":true,"css":"https://unpkg.com/swiper@6/swiper-bundle.min.css","js":"https://unpkg.com/swiper@6/swiper-bundle.min.js"});
+  }
+  if ('' == 'true') {
+    stellar.plugins.scrollreveal = Object.assign({"enable":null,"js":"https://static.mhuig.top/npm/scrollreveal@4.0.9/dist/scrollreveal.min.js","distance":"8px","duration":500,"interval":100,"scale":1});
+  }
+  if ('true' == 'true') {
+    stellar.plugins.preload = Object.assign({"enable":true,"service":"flying_pages","instant_page":"https://static.mhuig.top/gh/volantis-x/cdn-volantis@4.1.2/js/instant_page.js","flying_pages":"https://static.mhuig.top/gh/gijo-varghese/flying-pages@2.1.2/flying-pages.min.js"});
+  }
+  if ('true' == 'true') {
+    stellar.plugins.fancybox = Object.assign({"enable":true,"js":"https://static.mhuig.top/npm/@fancyapps/ui@4.0/dist/fancybox.umd.js","css":"https://static.mhuig.top/npm/@fancyapps/ui@4.0/dist/fancybox.css","selector":".swiper-slide img,article.content img"});
+  }
+  if ('false' == 'true') {
+    stellar.plugins.heti = Object.assign({"enable":false,"css":"https://unpkg.com/heti/umd/heti.min.css","js":"https://unpkg.com/heti/umd/heti-addon.min.js"});
+  }
+</script>
+
+<!-- required -->
+
+  
+<script src="/js/main.js" async></script>
+
+
+
+<!-- optional -->
+
+
+
+<!-- inject -->
+
+
+  </div>
+</body>
+</html>

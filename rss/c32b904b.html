@@ -1,0 +1,417 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+
+<head>
+  <meta name="generator" content="Hexo 6.3.0">
+  <meta charset="utf-8">
+  
+
+  <meta http-equiv="x-dns-prefetch-control" content="on">
+  <link rel="dns-prefetch" href="https://fastly.jsdelivr.net">
+  <link rel="preconnect" href="https://fastly.jsdelivr.net" crossorigin>
+  <link rel="dns-prefetch" href="//unpkg.com">
+
+  <meta name="renderer" content="webkit">
+  <meta name="force-rendering" content="webkit">
+  <meta http-equiv="X-UA-Compatible" content="IE=Edge,chrome=1">
+  <meta name="HandheldFriendly" content="True">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
+  <meta name="theme-color" content="#f8f8f8">
+  <title>Linux服务器文件权限正常却无法访问怎么办？ACL与挂载参数排查 - RSSBOX</title>
+
+  
+    <meta name="description" content="&quot;权限明明是 755，为什么还是 Permission denied？&quot;这是运维群里出现频率最高的问题之一。答案是 ls -l 显示的只是权限判定链上的一环：路径上每一级目录是否有 x 权限、ACL 的 mask 是否削减了有效权限、文件系统是不是以只读或 noexec 挂载、SELinux 是否拒绝了这次访问、文件是否被 chattr +i 锁定、NFS 是否做了 root_squash——任">
+<meta property="og:type" content="article">
+<meta property="og:title" content="Linux服务器文件权限正常却无法访问怎么办？ACL与挂载参数排查">
+<meta property="og:url" content="https://rssbox.mhuig.top/rss/c32b904b.html">
+<meta property="og:site_name" content="RSSBOX">
+<meta property="og:description" content="&quot;权限明明是 755，为什么还是 Permission denied？&quot;这是运维群里出现频率最高的问题之一。答案是 ls -l 显示的只是权限判定链上的一环：路径上每一级目录是否有 x 权限、ACL 的 mask 是否削减了有效权限、文件系统是不是以只读或 noexec 挂载、SELinux 是否拒绝了这次访问、文件是否被 chattr +i 锁定、NFS 是否做了 root_squash——任">
+<meta property="og:locale" content="zh_CN">
+<meta property="article:published_time" content="2026-12-23T07:13:30.000Z">
+<meta property="article:modified_time" content="2026-12-23T07:13:30.000Z">
+<meta property="article:author" content="MHuiG">
+<meta property="article:tag" content="媒体">
+<meta property="article:tag" content="掘金">
+<meta name="twitter:card" content="summary_large_image">
+  
+  
+
+  <!-- feed -->
+  
+    <link rel="alternate" href="/atom.xml" title="RSSBOX" type="application/atom+xml">
+  
+
+  
+    
+<link rel="stylesheet" href="/css/main.css">
+
+  
+
+  
+
+  
+
+  
+
+
+  
+</head>
+
+<body>
+  
+
+
+
+
+  <div class="l_body" id="start">
+    <aside class="l_left" layout="post">
+    
+
+
+<header class="header">
+
+<div class="logo-wrap"><a class="avatar" target="_blank" rel="noopener" href="https://mhuig.top/"><div class="bg" style="opacity:0;background-image:url(https://static.mhuig.top/gh/cdn-x/placeholder@1.0.2/avatar/round/rainbow64@3x.webp);"></div><img no-lazy class="avatar" src="/avatar.png" onerror="javascript:this.classList.add('error');this.src='https://static.mhuig.top/gh/cdn-x/placeholder@1.0.1/image/2659360.svg';"></a><a class="title" href="/"><div class="main">RSSBOX</div><div class="sub normal cap">MHuiGのRSS订阅</div><div class="sub hover cap" style="opacity:0">rssbox.mhuig.top</div></a></div>
+<nav class="menu dis-select"><a class="nav-item active" href="/">RSS</a><a class="nav-item" target="_blank" rel="noopener" href="https://blog.mhuig.top/">博客</a><a class="nav-item" target="_blank" rel="noopener" href="https://mhuig.top/">关于</a></nav></header>
+
+<div class="widgets">
+
+<div class="widget-wrap single" id="toc"><div class="widget-header cap dis-select"><span class="name">本文目录</span></div><div class="widget-body fs14"><div class="doc-tree active"><ol class="toc"><li class="toc-item toc-level-2"><a class="toc-link"><span class="toc-text">一、权限判定链：一次访问要过六道关</span></a><ol class="toc-child"><li class="toc-item toc-level-3"><a class="toc-link"><span class="toc-text">1.1 六层判定顺序</span></a></li><li class="toc-item toc-level-3"><a class="toc-link"><span class="toc-text">1.2 报错原文本身就是最重要的线索</span></a></li><li class="toc-item toc-level-3"><a class="toc-link"><span class="toc-text">1.3 为什么 root 也会被拒绝</span></a></li></ol></li><li class="toc-item toc-level-2"><a class="toc-link"><span class="toc-text">二、准备：四类信息一次采集完</span></a></li><li class="toc-item toc-level-2"><a class="toc-link"><span class="toc-text">三、按层排查与修复</span></a><ol class="toc-child"><li class="toc-item toc-level-3"><a class="toc-link"><span class="toc-text">3.1 场景 A：路径可达性与常规权限位</span></a></li><li class="toc-item toc-level-3"><a class="toc-link"><span class="toc-text">3.2 场景 B：ACL 与 mask，权限&quot;看起来对&quot;的元凶</span></a></li><li class="toc-item toc-level-3"><a class="toc-link"><span class="toc-text">3.3 场景 C：挂载参数造成的&quot;假故障&quot;</span></a></li><li class="toc-item toc-level-3"><a class="toc-link"><span class="toc-text">3.4 场景 D：SELinux 与 AppArmor</span></a></li><li class="toc-item toc-level-3"><a class="toc-link"><span class="toc-text">3.5 场景 E：文件属性与能力</span></a></li><li class="toc-item toc-level-3"><a class="toc-link"><span class="toc-text">3.6 场景 F：NFS 与 CIFS 场景</span></a></li></ol></li><li class="toc-item toc-level-2"><a class="toc-link"><span class="toc-text">四、分层排查对照与常见问题</span></a><ol class="toc-child"><li class="toc-item toc-level-3"><a class="toc-link"><span class="toc-text">4.1 五个高频问题</span></a></li></ol></li><li class="toc-item toc-level-2"><a class="toc-link"><span class="toc-text">五、验证与回滚</span></a></li><li class="toc-item toc-level-2"><a class="toc-link"><span class="toc-text">六、最佳实践与注意事项</span></a></li><li class="toc-item toc-level-2"><a class="toc-link"><span class="toc-text">总结</span></a></li></ol></div></div></div>
+
+
+</div>
+<footer class="footer dis-select"><div class="social-wrap"><a class="social" href="https://github.com/MHuiG" target="_blank" rel="external nofollow noopener noreferrer"><img class="lazy" src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAABGdBTUEAALGPC/xhBQAAADhlWElmTU0AKgAAAAgAAYdpAAQAAAABAAAAGgAAAAAAAqACAAQAAAABAAAAAaADAAQAAAABAAAAAQAAAADa6r/EAAAAC0lEQVQIHWNgAAIAAAUAAY27m/MAAAAASUVORK5CYII=" data-src="https://static.mhuig.top/gh/cdn-x/placeholder@1.0.3/social/08a41b181ce68.svg"></a><a class="social" href="https://music.163.com/#/user/home?id=63035382" target="_blank" rel="external nofollow noopener noreferrer"><img class="lazy" src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAABGdBTUEAALGPC/xhBQAAADhlWElmTU0AKgAAAAgAAYdpAAQAAAABAAAAGgAAAAAAAqACAAQAAAABAAAAAaADAAQAAAABAAAAAQAAAADa6r/EAAAAC0lEQVQIHWNgAAIAAAUAAY27m/MAAAAASUVORK5CYII=" data-src="https://static.mhuig.top/gh/cdn-x/placeholder@1.0.3/social/3845874.svg"></a><a class="social" href="/contact/" rel="noopener noreferrer"><img class="lazy" src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAABGdBTUEAALGPC/xhBQAAADhlWElmTU0AKgAAAAgAAYdpAAQAAAABAAAAGgAAAAAAAqACAAQAAAABAAAAAaADAAQAAAABAAAAAQAAAADa6r/EAAAAC0lEQVQIHWNgAAIAAAUAAY27m/MAAAAASUVORK5CYII=" data-src="https://static.mhuig.top/gh/cdn-x/placeholder@1.0.3/social/a1b00e20f425d.svg"></a></div></footer>
+
+    </aside>
+    <div class="l_main">
+      
+
+      
+
+
+<div class="bread-nav fs12"><div id="breadcrumb"><a class="cap breadcrumb" href="/">主页</a><span class="sep"></span><a class="cap breadcrumb" href="/">文章</a><span class="sep"></span><a class="cap breadcrumb-link" href="/categories/%E5%AA%92%E4%BD%93/">媒体</a> <span class="sep"></span> <a class="cap breadcrumb-link" href="/categories/%E5%AA%92%E4%BD%93/%E6%8E%98%E9%87%91/">掘金</a></div><div id="post-meta">发布于&nbsp;<time datetime="2026-12-23T07:13:30.000Z">2026-12-23</time></div></div>
+
+<article class="content md post">
+<h1 class="article-title"><span>Linux服务器文件权限正常却无法访问怎么办？ACL与挂载参数排查</span></h1>
+<div>
+<p>"权限明明是 755，为什么还是 Permission denied？"这是运维群里出现频率最高的问题之一。答案是 ls -l 显示的只是权限判定链上的一环：路径上每一级目录是否有 x 权限、ACL 的 mask 是否削减了有效权限、文件系统是不是以只读或 noexec 挂载、SELinux 是否拒绝了这次访问、文件是否被 chattr +i 锁定、NFS 是否做了 root_squash——任意一环不通过，最终结果都是访问失败。更棘手的是，不同环节给出的报错并不一样，很多人只看关键字就急着 chmod 777，反而把真正的问题掩盖掉。<strong>J tti</strong>给出按层排查的完整方法与命令，重点讲清 ACL mask 为什么会"吃掉"权限、挂载参数导致的假故障怎么识别，以及如何用一条命令确认到底卡在哪一层。</p>
+<h2 data-id="heading-0">一、权限判定链：一次访问要过六道关</h2>
+<h3 data-id="heading-1">1.1 六层判定顺序</h3>
+<ul>
+<li><strong>路径可达性</strong>：从 / 到目标文件，每一级目录都必须具备执行权限（x），缺一级就连报错都无法定位到具体文件；</li>
+<li><strong>传统 rwx 位</strong>：属主、属组、其他人的匹配结果，按"只匹配最高优先级"的规则生效；</li>
+<li><strong>ACL 与 mask</strong>：存在访问控制列表时，mask 会对组及其他命名条目做按位与，这是"权限看起来对但实际不可用"的头号原因；</li>
+<li><strong>挂载参数</strong>：只读、noexec、nosuid、nodev 属于挂载点层面的限制，任何 rwx 设置都无法突破；</li>
+<li><strong>强制访问控制</strong>：SELinux 或 AppArmor 的策略判定，拒绝时同样表现为权限类报错；</li>
+<li><strong>扩展属性与能力</strong>：chattr 的不可变与只追加属性，以及 capabilities 的授予范围。</li>
+</ul>
+<h3 data-id="heading-2">1.2 报错原文本身就是最重要的线索</h3>
+<p>两类报错必须区分开，它们指向完全不同的方向：<strong>Permission denied 对应 EACCES</strong>，代表常规权限判定不通过，也就是上面六层里的前两层与 ACL；<strong>Operation not permitted 对应 EPERM</strong>，代表权限本身没问题，但操作被更上层的规则禁止——典型场景是对锁定文件写入、对只读属性文件删除、在 noexec 挂载点执行程序、以及部分 SELinux 拒绝。看到 EPERM 却去 chmod，方向就已经错了。</p>
+<h3 data-id="heading-3">1.3 为什么 root 也会被拒绝</h3>
+<p>很多人的心智模型是"root 无所不能"，但 root 同样会被四件事挡住：SELinux 策略、chattr 的不可变属性、只读挂载、以及 NFS 的 root_squash（服务端把 root 映射为匿名用户）。理解这一点，能省下大量无效的重装与重启操作。</p>
+<h2 data-id="heading-4">二、准备：四类信息一次采集完</h2>
+<pre><code class="hljs language-bash" lang="bash"><span class="hljs-comment"># 目标路径</span>
+TARGET=/data/www/upload/2027/order.csv
+
+<p><span class="hljs-comment"># 1) 逐级检查每一层目录的权限与归属（最有用的一条命令）</span><br>namei -l <span class="hljs-string">“<span class="hljs-variable">$TARGET</span>“</span></p>
+<p><span class="hljs-comment"># 2) ACL 与 mask 现状</span><br>getfacl -p <span class="hljs-string">“<span class="hljs-variable">$TARGET</span>“</span><br>getfacl -p <span class="hljs-string">“<span class="hljs-subst">$(dirname <span class="hljs-string">“<span class="hljs-variable">$TARGET</span>“</span>)</span>“</span></p>
+<p><span class="hljs-comment"># 3) 挂载参数：确认目标所在文件系统的实际挂载选项</span><br>findmnt -T <span class="hljs-string">“<span class="hljs-variable">$TARGET</span>“</span> -o TARGET,SOURCE,FSTYPE,OPTIONS<br>grep -E <span class="hljs-string">‘ &#x2F; | &#x2F;data | &#x2F;tmp ‘</span> &#x2F;proc&#x2F;mounts</p>
+<p><span class="hljs-comment"># 4) 安全策略与文件属性</span><br>getenforce 2&gt;&#x2F;dev&#x2F;null || <span class="hljs-built_in">echo</span> <span class="hljs-string">“未启用 SELinux”</span><br>aa-status –enabled 2&gt;&#x2F;dev&#x2F;null || <span class="hljs-built_in">echo</span> <span class="hljs-string">“未启用 AppArmor”</span><br><span class="hljs-built_in">ls</span> -Z <span class="hljs-string">“<span class="hljs-variable">$TARGET</span>“</span> 2&gt;&#x2F;dev&#x2F;null<br>lsattr <span class="hljs-string">“<span class="hljs-variable">$TARGET</span>“</span> 2&gt;&#x2F;dev&#x2F;null</p>
+<p><span class="hljs-comment"># 5) 以业务身份实测，排除”我这边能用、服务那边不行”</span><br>sudo -u www-data <span class="hljs-built_in">test</span> -r &#x2F;data&#x2F;www&#x2F;upload&#x2F;2027&#x2F;order.csv &amp;&amp; <span class="hljs-built_in">echo</span> <span class="hljs-string">“可读”</span> || <span class="hljs-built_in">echo</span> <span class="hljs-string">“不可读”</span><br>sudo -u www-data <span class="hljs-built_in">test</span> -x &#x2F;data&#x2F;www&#x2F;upload &amp;&amp; <span class="hljs-built_in">echo</span> <span class="hljs-string">“可通过”</span> || <span class="hljs-built_in">echo</span> <span class="hljs-string">“无法通过”</span></p>
+<p><span class="hljs-comment"># 6) 查看内核是否留下拒绝记录（SELinux 与只读重挂载都会留痕）</span><br>journalctl -k -n 100 –no-pager | grep -iE <span class="hljs-string">‘avc|denied|remount|read-only’</span><br>dmesg | grep -iE <span class="hljs-string">‘SELinux|AVC|read-only|remount’</span> | <span class="hljs-built_in">tail</span> -n 20<br></p></code></pre><p></p>
+<p>这些信息采集下来之后，绝大多数问题可以直接定位。如果 <code>dmesg</code> 里出现 "Remounting filesystem read-only"，说明文件系统因检测到错误被内核自动重挂为只读，这不是权限问题，需要先处理存储或文件系统错误。</p>
+<h2 data-id="heading-5">三、按层排查与修复</h2>
+<h3 data-id="heading-6">3.1 场景 A：路径可达性与常规权限位</h3>
+<p>最常见的形态是目录权限看着正常，但某一级缺少 x 位——尤其是 /data、/home 之类被提前收紧过的父目录。namei -l 会把每一级的权限、属主属组都列出来，直接按行检查即可。</p>
+<pre><code class="hljs language-bash" lang="bash"><span class="hljs-comment"># 最小权限的正确做法：目录 750 或 755，且每一级都具备 x</span>
+<span class="hljs-built_in">chmod</span> 755 /data /data/www /data/www/upload
+<span class="hljs-built_in">chmod</span> 640 /data/www/upload/2027/order.csv
+<span class="hljs-built_in">chown</span> -R www-data:www-data /data/www/upload
+
+<p><span class="hljs-comment"># 递归修改要谨慎：对文件加 x 会带来风险，正确写法是分别处理</span><br>find &#x2F;data&#x2F;www -<span class="hljs-built_in">type</span> d -<span class="hljs-built_in">exec</span> <span class="hljs-built_in">chmod</span> 755 &amp;#123;&amp;#125; ;<br>find &#x2F;data&#x2F;www -<span class="hljs-built_in">type</span> f -<span class="hljs-built_in">exec</span> <span class="hljs-built_in">chmod</span> 644 &amp;#123;&amp;#125; ;</p>
+<p><span class="hljs-comment"># 递归时不要图省事写 chmod -R 777，它会同时打开可执行与可写，属于典型的安全债</span><br><span class="hljs-comment"># chmod -R 777 &#x2F;data&#x2F;www     # 禁止这样操作</span><br></p></code></pre><p></p>
+<h3 data-id="heading-7">3.2 场景 B：ACL 与 mask，权限"看起来对"的元凶</h3>
+<p>ACL 的生效规则是：属主条目不参与 mask 计算，其他所有条目（属组、命名用户、命名组）都要与 mask 做按位与。因此当 mask 被收缩为 r-- 时，即使命名用户被授予 rwx，实际有效权限也只有 r--。getfacl 输出中的 <code>effective:</code> 注释与 mask 行就是判断依据。</p>
+<pre><code class="hljs language-bash" lang="bash"><span class="hljs-comment"># 查看 ACL：关注 mask 行与 effective 注释</span>
+getfacl /data/www/upload/2027/order.csv
+
+<p><span class="hljs-comment"># 授权某个用户读写（mask 会自动重算为权限并集）</span><br>setfacl -m u:deploy:rw- &#x2F;data&#x2F;www&#x2F;upload&#x2F;2027&#x2F;order.csv</p>
+<p><span class="hljs-comment"># 显式放开 mask，避免被裁掉</span><br>setfacl -m m::rw- &#x2F;data&#x2F;www&#x2F;upload&#x2F;2027&#x2F;order.csv</p>
+<p><span class="hljs-comment"># 一组授权：命名组 + 命名用户同时设置</span><br>setfacl -m g:devteam:rx &#x2F;data&#x2F;www&#x2F;upload&#x2F;2027<br>setfacl -m u:audit:r– &#x2F;data&#x2F;www&#x2F;upload&#x2F;2027</p>
+<p><span class="hljs-comment"># 目录的默认 ACL：新建文件自动继承（-d 表示默认条目，X 表示仅对目录加 x）</span><br>setfacl -d -m g:devteam:rwX &#x2F;data&#x2F;www&#x2F;upload&#x2F;2027<br>setfacl -d -m m::rwX &#x2F;data&#x2F;www&#x2F;upload&#x2F;2027<br>getfacl &#x2F;data&#x2F;www&#x2F;upload&#x2F;2027 | grep <span class="hljs-string">‘^default’</span></p>
+<p><span class="hljs-comment"># 递归应用 ACL（-R 递归，-n 不重算 mask，便于精确控制）</span><br>setfacl -R -m u:deploy:rw- &#x2F;data&#x2F;www&#x2F;upload&#x2F;2027</p>
+<p><span class="hljs-comment"># 清除：-b 去掉访问 ACL，-k 去掉默认 ACL，两者常一起用</span><br>setfacl -b &#x2F;data&#x2F;www&#x2F;upload&#x2F;2027&#x2F;order.csv<br>setfacl -k &#x2F;data&#x2F;www&#x2F;upload&#x2F;2027<br></p></code></pre><p></p>
+<p>一个必须记住的副作用：<strong>文件一旦存在 ACL，chmod 修改组权限位时实际改的是 mask，而不是组条目本身</strong>。这解释了为什么有人执行 chmod g-w 之后，命名用户的权限也一起变小了。排查这类"改了没用"的现象时，第一件事是看 mask，而不是反复调整 rwx。</p>
+<h3 data-id="heading-8">3.3 场景 C：挂载参数造成的"假故障"</h3>
+<p>挂载参数属于文件系统层限制，与文件自身的权限无关。四类限制最容易出现在生产环境：只读挂载让任何写入失败；noexec 让脚本无法执行；nosuid 让 setuid 程序失去提权效果；nodev 让设备文件无法打开。这类问题常发生在 /tmp、/var/tmp 加固后，或数据盘以只读方式重新挂载之后。</p>
+<pre><code class="hljs language-bash" lang="bash"><span class="hljs-comment"># 查看目标路径的实际挂载选项</span>
+findmnt -T /tmp -o TARGET,SOURCE,FSTYPE,OPTIONS
+findmnt -T /data/www -o TARGET,SOURCE,FSTYPE,OPTIONS
+
+<p><span class="hljs-comment"># 典型现象：在 noexec 的 &#x2F;tmp 下执行脚本会报 Permission denied</span><br><span class="hljs-comment"># 这时的正确做法是把脚本放到有执行权限的目录，而不是反复 chmod</span></p>
+<p><span class="hljs-comment"># 临时以可写方式重挂载（不改 fstab，重启失效）</span><br>mount -o remount,rw &#x2F;</p>
+<p><span class="hljs-comment"># 去掉 noexec 限制（需谨慎，先评估加固策略的初衷）</span><br>mount -o remount,<span class="hljs-built_in">exec</span> &#x2F;tmp</p>
+<p><span class="hljs-comment"># 永久修改要改 fstab 后再挂载校验，避免写错导致开不了机</span><br><span class="hljs-built_in">cp</span> &#x2F;etc&#x2F;fstab &#x2F;etc&#x2F;fstab.bak<br><span class="hljs-comment"># 修改对应行后执行：</span><br>mount -a<br>findmnt -T &#x2F;tmp -o OPTIONS</p>
+<p><span class="hljs-comment"># 绑定挂载要注意：per-mount 标志需要显式指定</span><br>mount –<span class="hljs-built_in">bind</span> &#x2F;data&#x2F;uploads &#x2F;var&#x2F;www&#x2F;uploads<br>mount -o remount,<span class="hljs-built_in">bind</span>,nosuid,nodev,noexec &#x2F;var&#x2F;www&#x2F;uploads<br></p></code></pre><p></p>
+<p>关于绑定挂载的机制值得说明：绑定挂载会共享源文件系统的超级块属性（例如只读状态会同时作用于两处），但 nosuid、noexec、nodev 这类"每次挂载"的标志是独立的，需要在挂载或重挂载时显式声明，否则很容易出现"源目录限制了、绑定点没限制"的漏洞。</p>
+<h3 data-id="heading-9">3.4 场景 D：SELinux 与 AppArmor</h3>
+<p>强制访问控制是最容易让人误判的一层，因为常规权限检查全部通过，文件仍然打不开。SELinux 的拒绝会记录在审计日志中，关键字是 AVC denied，包含源上下文、目标上下文与被拒绝的操作。</p>
+<pre><code class="hljs language-bash" lang="bash"><span class="hljs-comment"># 1) 确认状态与上下文</span>
+getenforce
+<span class="hljs-built_in">ls</span> -Zd /data/www /data/www/upload
+
+<p><span class="hljs-comment"># 2) 查拒绝事件</span><br>ausearch -m AVC,USER_AVC -ts recent 2&gt;&#x2F;dev&#x2F;null | <span class="hljs-built_in">tail</span> -n 40<br>journalctl -t audit -n 200 –no-pager | grep AVC | <span class="hljs-built_in">tail</span> -n 20</p>
+<p><span class="hljs-comment"># 3) 判断是标签问题还是布尔值问题：先看 AVC 里的 tcontext</span><br><span class="hljs-comment">#    若提示类型不匹配（例如 httpd 读不到自定义目录），修正标签</span><br>semanage fcontext -a -t httpd_sys_content_t <span class="hljs-string">“&#x2F;data&#x2F;www(&#x2F;.*)?”</span><br>restorecon -Rv &#x2F;data&#x2F;www<br><span class="hljs-built_in">ls</span> -Zd &#x2F;data&#x2F;www</p>
+<p><span class="hljs-comment">#    若是布尔值限制（例如不允许访问网络或家目录），查看并按需开启</span><br>getsebool -a | grep -E <span class="hljs-string">‘httpd_(read|exec|can)’</span><br>setsebool -P httpd_can_network_connect on</p>
+<p><span class="hljs-comment"># 4) 定向排查技巧：临时切到 permissive 仅用于验证结论，验证完必须切回</span><br>setenforce 0<br><span class="hljs-comment"># 复现测试……</span><br>setenforce 1<br>getenforce</p>
+<p><span class="hljs-comment"># AppArmor 侧</span><br>aa-status 2&gt;&#x2F;dev&#x2F;null | <span class="hljs-built_in">head</span> -n 10<br>journalctl -k | grep -i apparmor | <span class="hljs-built_in">tail</span> -n 20<br></p></code></pre><p></p>
+<p>把 <code>setenforce 0</code> 作为长期方案是不可接受的：它等于关闭了服务器上最有效的一道强制访问控制。它的合理用途只有一个——确认问题是否来自 SELinux，确认后必须改回 enforcing，并通过修正标签或布尔值来真正解决。</p>
+<h3 data-id="heading-10">3.5 场景 E：文件属性与能力</h3>
+<pre><code class="hljs language-bash" lang="bash"><span class="hljs-comment"># 查看扩展属性：i 表示不可变，a 表示只追加，两者都会让写入与删除报 EPERM</span>
+lsattr /var/log/app/app.log
+chattr -a /var/log/app/app.log       <span class="hljs-comment"># 去掉只追加</span>
+chattr -i /data/lock/current.pid     <span class="hljs-comment"># 去掉不可变</span>
+
+<p><span class="hljs-comment"># 恢复（例如日志文件需要被 logrotate 轮转时）</span><br>chattr +a &#x2F;var&#x2F;log&#x2F;app&#x2F;app.log</p>
+<p><span class="hljs-comment"># 查看文件能力设置（setcap 授予的能力会绕过部分权限检查）</span><br><span class="hljs-built_in">getcap</span> -r &#x2F; 2&gt;&#x2F;dev&#x2F;null | <span class="hljs-built_in">head</span> -n 10<br><span class="hljs-built_in">getcap</span> &#x2F;usr&#x2F;bin&#x2F;ping</p>
+<p><span class="hljs-comment"># 定位被删除但仍被占用的文件（disk full 但 du 看不到的经典成因）</span><br>lsof -nP | grep <span class="hljs-string">‘(deleted)’</span> | <span class="hljs-built_in">head</span> -n 20<br></p></code></pre><p></p>
+<h3 data-id="heading-11">3.6 场景 F：NFS 与 CIFS 场景</h3>
+<p>网络文件系统的权限判定发生在服务端，客户端的 chmod 往往不能生效。最常见的现象是 root 无法写入，原因是服务端配置了 root_squash，把 root 映射为匿名用户。排查要点是同时看服务端导出选项与客户端的挂载选项，以及两侧的 uid/gid 是否一致。</p>
+<pre><code class="hljs language-shell" lang="shell"><span class="hljs-meta prompt_"># </span><span class="bash">客户端：查看挂载选项与当前生效的 uid/gid</span>
+findmnt -T /mnt/nfs -o TARGET,SOURCE,FSTYPE,OPTIONS
+id
+<span class="hljs-meta prompt_">
+# </span><span class="bash">服务端：检查导出选项</span>
+cat /etc/exports
+<span class="hljs-meta prompt_"># </span><span class="bash">常见组合示例：</span>
+<span class="hljs-meta prompt_"># </span><span class="bash">/data 10.0.0.0/24(rw,<span class="hljs-built_in">sync</span>,no_subtree_check,root_squash)</span>
+<span class="hljs-meta prompt_"># </span><span class="bash">/upload 10.0.0.0/24(rw,<span class="hljs-built_in">sync</span>,no_root_squash,insecure)</span>
+exportfs -v
+<span class="hljs-meta prompt_">
+# </span><span class="bash">让两侧身份一致：统一 uid/gid，或改用 all_squash + anonuid/anongid 映射</span>
+<span class="hljs-meta prompt_"># </span><span class="bash">/upload 10.0.0.0/24(rw,<span class="hljs-built_in">sync</span>,all_squash,anonuid=1001,anongid=1001)</span>
+<span class="hljs-meta prompt_">
+# </span><span class="bash">服务端重载导出表</span>
+exportfs -ra
+</code></pre>
+<p>需要强调：<code>no_root_squash</code> 会让客户端 root 在服务端拥有 root 权限，安全性下降明显，只应在完全可信的隔离网络中使用；生产环境更推荐统一 uid/gid 或用匿名映射。</p>
+<h2 data-id="heading-12">四、分层排查对照与常见问题</h2>
+<table><thead><tr><th>故障层</th><th>典型报错</th><th>判定命令</th><th>修复方式</th><th>风险提示</th></tr></thead><tbody><tr><td>父目录缺少 x 位</td><td>Permission denied（EACCES）</td><td>namei -l 路径</td><td>为每一级目录补 x（755 或 750）</td><td>不要顺手给到 777</td></tr><tr><td>ACL mask 收缩</td><td>命名用户已授权仍不可写</td><td>getfacl 看 mask 与 effective</td><td>setfacl -m m::rw- 或重新授权</td><td>chmod 会改 mask 而非组位</td></tr><tr><td>只读挂载</td><td>Read-only file system</td><td>findmnt -T、dmesg 查 remount</td><td>remount,rw 并修复底层错误</td><td>自动转只读通常意味着磁盘故障</td></tr><tr><td>noexec 挂载</td><td>Permission denied（执行时）</td><td>findmnt -T 看 OPTIONS</td><td>移到可执行目录或调整挂载选项</td><td>放开 exec 会削弱加固效果</td></tr><tr><td>SELinux 拒绝</td><td>Permission denied 且审计有 AVC</td><td>ausearch -m AVC、ls -Z</td><td>修正标签或布尔值后 restorecon</td><td>不要长期停留在 permissive</td></tr><tr><td>扩展属性锁定</td><td>Operation not permitted（EPERM）</td><td>lsattr</td><td>chattr -i 或 -a 后操作</td><td>日志轮转失败常与此相关</td></tr><tr><td>NFS root_squash</td><td>客户端 root 无法写入</td><td>exportfs -v、findmnt</td><td>统一 uid/gid 或匿名映射</td><td>慎用 no_root_squash</td></tr></tbody></table>
+<h3 data-id="heading-13">4.1 五个高频问题</h3>
+<ul>
+<li><strong>chmod 777 之后仍然不可访问</strong>：说明问题不在常规权限位，按挂载参数、强制访问控制、扩展属性的顺序继续排查；</li>
+<li><strong>同一文件某些进程能访问、某些不能</strong>：进程所属用户或所属 SELinux 域不同，用 ps -eo user,label,cmd 对比运行上下文；</li>
+<li><strong>改了权限没有任何变化</strong>：确认改的是正确的挂载点，容器与宿主机可能看到不同的文件系统视图；</li>
+<li><strong>容器内权限正常但宿主机异常</strong>：检查容器是否以只读方式挂载了卷，以及是否启用了 user namespace 映射；</li>
+<li><strong>日志文件无法被轮转</strong>：检查 chattr +a 与进程是否仍持有句柄，必要时先让进程重新打开日志再压缩归档。</li>
+</ul>
+<h2 data-id="heading-14">五、验证与回滚</h2>
+<pre><code class="hljs language-bash" lang="bash"><span class="hljs-comment"># 以真实业务身份验证四件事：可读、可写、可通过、可执行</span>
+sudo -u www-data sh -c <span class="hljs-string">'test -r /data/www/upload/2027/order.csv &amp;&amp; echo 可读'</span>
+sudo -u www-data sh -c <span class="hljs-string">'touch /data/www/upload/2027/.probe &amp;&amp; echo 可写 &amp;&amp; rm -f /data/www/upload/2027/.probe'</span>
+
+<p><span class="hljs-comment"># 验证有效权限（getfacl 的 effective 注释是最直接的证据）</span><br>getfacl -p &#x2F;data&#x2F;www&#x2F;upload&#x2F;2027 | sed -n <span class="hljs-string">‘1,12p’</span></p>
+<p><span class="hljs-comment"># 验证挂载与策略状态</span><br>findmnt -T &#x2F;data&#x2F;www -o OPTIONS<br>getenforce</p>
+<p><span class="hljs-comment"># 回滚：ACL 与权限修改前先留一份现状</span><br>getfacl -R &#x2F;data&#x2F;www &gt; &#x2F;root&#x2F;backup&#x2F;acl-$(<span class="hljs-built_in">date</span> +%F).acl<br><span class="hljs-built_in">stat</span> -c <span class="hljs-string">‘%a %U:%G %n’</span> -R &#x2F;data&#x2F;www &gt; &#x2F;root&#x2F;backup&#x2F;perm-$(<span class="hljs-built_in">date</span> +%F).txt<br><span class="hljs-comment"># 恢复示例：</span><br>setfacl –restore&#x3D;&#x2F;root&#x2F;backup&#x2F;acl-2027-10-13.acl</p>
+<p><span class="hljs-comment"># fstab 与挂载参数回滚</span><br><span class="hljs-built_in">cp</span> -a &#x2F;etc&#x2F;fstab.bak &#x2F;etc&#x2F;fstab &amp;&amp; mount -a &amp;&amp; findmnt -T &#x2F;tmp -o OPTIONS<br></p></code></pre><p></p>
+<p>回滚策略上有一条经验：<strong>权限与 ACL 的批量修改在执行前必须先导出快照</strong>，setfacl --restore 可以在几十秒内恢复整棵目录树的 ACL 状态，而手工重建往往要花上数小时并且容易遗漏。</p>
+<h2 data-id="heading-15">六、最佳实践与注意事项</h2>
+<ul>
+<li>先用报错类型定位方向：EACCES 走权限与 ACL，EPERM 走挂载参数、扩展属性与安全策略；</li>
+<li>namei -l、getfacl、findmnt、lsattr、getenforce 五条命令组合成标准排查动作，纳入值班手册；</li>
+<li>权限收敛到"目录 755、文件 644、敏感目录 750"的基线，避免用 777 掩盖问题；</li>
+<li>使用 ACL 时同时确认 mask，必要时显式设置 m::，避免授权被悄悄削减；</li>
+<li>加固类挂载参数（noexec、nosuid、nodev）上线前评估业务依赖，特别是需要执行脚本的临时目录；</li>
+<li>SELinux 保持 enforcing，只把 permissive 当作定位手段；</li>
+<li>容器与宿主机、NFS 客户端与服务端的权限视图都要检查，避免只在一侧找原因。</li>
+</ul>
+<h2 data-id="heading-16">总结</h2>
+<p>权限问题的复杂度不在于知识量，而在于判断顺序。把访问过程拆成六层——路径可达、rwx 位、ACL 与 mask、挂载参数、强制访问控制、扩展属性与能力，再按报错类型（EACCES 还是 EPERM）选对起点，排查就会从"凭感觉试"变成"按层验证"。其中最容易踩的两个坑是 ACL mask 悄悄削减授权、以及只读或 noexec 挂载带来的假故障；把这两点记住，能解决日常遇到的大多数疑难权限问题。</p>
+</div>
+
+<div>
+<div class="tag-plugin link dis-select"><a class="link-card plain" title="Linux服务器文件权限正常却无法访问怎么办？ACL与挂载参数排查" href="https://juejin.cn/post/7722297019804909609" target="_blank" rel="external nofollow noopener noreferrer"><div class="left"><span class="title">Linux服务器文件权限正常却无法访问怎么办？ACL与挂载参数排查</span><span class="desc fs12">https://juejin.cn/post/7722297019804909609</span></div><div class="right"><div class="lazy img" data-bg="https://static.mhuig.top/gh/cdn-x/placeholder@1.0.1/link/8f277b4ee0ecd.svg"></div></div></a></div>
+</div>
+
+
+
+<div class="article-footer reveal fs14"><section id="license"><div class="header"><span>许可协议</span></div><div class="body"><p>本文采用 <a target="_blank" rel="external nofollow noopener noreferrer" href="https://github.com/me-shaon/GLWTPL/blob/master/translations/LICENSE_zh-CN">GLWT（Good Luck With That，祝你好运）公共许可证</a> 许可协议。</p>
+</div></section></div>
+
+</article>
+
+<div class="related-wrap reveal" id="read-next"><section class="header cap theme"><span>接下来阅读</span></section><section class="body fs14"><a id="next" href="/rss/d46fce22.html">我做了个开源截图工具 Snow Shot，一键使用截图、贴图、文本识别<span class="note">较早</span></a><div class="line"></div><a id="prev" href="/rss/991b0189.html">从习惯养成的视角，重新设计 2027 年的「年度计划」<span class="note">较新</span></a></section></div>
+
+
+<div class="related-wrap reveal" id="related-posts">
+    <section class="header">
+      <div class="title cap theme">您可能感兴趣的文章</div>
+    </section>
+    <section class="body">
+    <div class="related-posts"><a class="item" href="/rss/37894f15.html" title="2026俊劫年总：跳槽、买房、养孩子、转全栈"><div class="img"><img class="lazy" src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAABGdBTUEAALGPC/xhBQAAADhlWElmTU0AKgAAAAgAAYdpAAQAAAABAAAAGgAAAAAAAqACAAQAAAABAAAAAaADAAQAAAABAAAAAQAAAADa6r/EAAAAC0lEQVQIHWNgAAIAAAUAAY27m/MAAAAASUVORK5CYII=" data-src="https://cors.mhuig.top/?r=https://juejin.cn&url=https://p6-xtjj-sign.byteimg.com/tos-cn-i-73owjymdk6/41f99affce1440f2a019692900932433~tplv-73owjymdk6-jj-mark-v1:0:0:0:0:5o6Y6YeR5oqA5pyv56S-5Yy6IEAg5L-K5Yqr:q75.awebp?rk3s=f64ab15b&x-expires=1798510967&x-signature=dQkS27S3qZU4XJoDYSsXET1I0%2Bg%3D"></div><span class="title">2026俊劫年总：跳槽、买房、养孩子、转全栈</span></a><a class="item" href="/rss/7b5048de.html" title="Bun 1.5 发布：TypeScript 能编译成原生程序，启动快 4.7 倍"><div class="img"><img class="lazy" src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAABGdBTUEAALGPC/xhBQAAADhlWElmTU0AKgAAAAgAAYdpAAQAAAABAAAAGgAAAAAAAqACAAQAAAABAAAAAaADAAQAAAABAAAAAQAAAADa6r/EAAAAC0lEQVQIHWNgAAIAAAUAAY27m/MAAAAASUVORK5CYII=" data-src="https://cors.mhuig.top/?r=https://juejin.cn&url=https://p6-xtjj-sign.byteimg.com/tos-cn-i-73owjymdk6/30d28742a7ea408fb16046b666acd9f5~tplv-73owjymdk6-jj-mark-v1:0:0:0:0:5o6Y6YeR5oqA5pyv56S-5Yy6IEAg5YmN56uv5LmL6JmO6ZmI6ZqP5piT:q75.awebp?rk3s=f64ab15b&x-expires=1798894207&x-signature=A2VJLRkkuzoX4WDD%2BLYRzUnH9hc%3D"></div><span class="title">Bun 1.5 发布：TypeScript 能编译成原生程序，启动快 4.7 倍</span></a><a class="item" href="/rss/73cf8208.html" title="JEPA 技术综述"><div class="img"><img class="lazy" src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAABGdBTUEAALGPC/xhBQAAADhlWElmTU0AKgAAAAgAAYdpAAQAAAABAAAAGgAAAAAAAqACAAQAAAABAAAAAaADAAQAAAABAAAAAQAAAADa6r/EAAAAC0lEQVQIHWNgAAIAAAUAAY27m/MAAAAASUVORK5CYII=" data-src="https://cors.mhuig.top/?r=https://juejin.cn&url=https://p9-xtjj-sign.byteimg.com/tos-cn-i-73owjymdk6/f2e49081884040538871980c2d8b57e1~tplv-73owjymdk6-jj-mark-v1:0:0:0:0:5o6Y6YeR5oqA5pyv56S-5Yy6IEAgQmFpaGFpX0lEUA==:q75.awebp?rk3s=f64ab15b&x-expires=1798768794&x-signature=53ZS2fYSj24FmeHVKj1VqhH30zA%3D"></div><span class="title">JEPA 技术综述</span></a><a class="item" href="/rss/c21d6752.html" title="Kotlin 2.5.0 新特性实战：几个值得关注的语言变化"><div class="img"><img class="lazy" src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAABGdBTUEAALGPC/xhBQAAADhlWElmTU0AKgAAAAgAAYdpAAQAAAABAAAAGgAAAAAAAqACAAQAAAABAAAAAaADAAQAAAABAAAAAQAAAADa6r/EAAAAC0lEQVQIHWNgAAIAAAUAAY27m/MAAAAASUVORK5CYII=" data-src="https://picsum.photos/400/300?random=7021"></div><span class="title">Kotlin 2.5.0 新特性实战：几个值得关注的语言变化</span></a><a class="item" href="/rss/52e5579a.html" title="Node.js正在逐步取代Go"><div class="img"><img class="lazy" src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAABGdBTUEAALGPC/xhBQAAADhlWElmTU0AKgAAAAgAAYdpAAQAAAABAAAAGgAAAAAAAqACAAQAAAABAAAAAaADAAQAAAABAAAAAQAAAADa6r/EAAAAC0lEQVQIHWNgAAIAAAUAAY27m/MAAAAASUVORK5CYII=" data-src="https://picsum.photos/400/300?random=9037"></div><span class="title">Node.js正在逐步取代Go</span></a><a class="item" href="/rss/4abdb5ac.html" title="Rattle 与 MoonBit，谁才是 Rust 的替代者？"><div class="img"><img class="lazy" src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAABGdBTUEAALGPC/xhBQAAADhlWElmTU0AKgAAAAgAAYdpAAQAAAABAAAAGgAAAAAAAqACAAQAAAABAAAAAaADAAQAAAABAAAAAQAAAADa6r/EAAAAC0lEQVQIHWNgAAIAAAUAAY27m/MAAAAASUVORK5CYII=" data-src="https://cors.mhuig.top/?r=https://juejin.cn&url=https://p3-xtjj-sign.byteimg.com/tos-cn-i-73owjymdk6/9a3dc75c6f6d4eed8a95a96506699efc~tplv-73owjymdk6-jj-mark-v1:0:0:0:0:5o6Y6YeR5oqA5pyv56S-5Yy6IEAg5YmN56uv5LmL6JmO6ZmI6ZqP5piT:q75.awebp?rk3s=f64ab15b&x-expires=1798526094&x-signature=enwZdGUuRIXv6JSevUAkPjwczwM%3D"></div><span class="title">Rattle 与 MoonBit，谁才是 Rust 的替代者？</span></a><a class="item" href="/rss/4450d9a9.html" title="Python 异常栈别再乱打！Traceback 实战避坑指南"><div class="img"><img class="lazy" src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAABGdBTUEAALGPC/xhBQAAADhlWElmTU0AKgAAAAgAAYdpAAQAAAABAAAAGgAAAAAAAqACAAQAAAABAAAAAaADAAQAAAABAAAAAQAAAADa6r/EAAAAC0lEQVQIHWNgAAIAAAUAAY27m/MAAAAASUVORK5CYII=" data-src="https://picsum.photos/400/300?random=6757"></div><span class="title">Python 异常栈别再乱打！Traceback 实战避坑指南</span></a><a class="item" href="/rss/c84f944f.html" title="TypeScript 7.1 支持 .vue、.sql、.toml 文件的类型检查和跳转"><div class="img"><img class="lazy" src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAABGdBTUEAALGPC/xhBQAAADhlWElmTU0AKgAAAAgAAYdpAAQAAAABAAAAGgAAAAAAAqACAAQAAAABAAAAAaADAAQAAAABAAAAAQAAAADa6r/EAAAAC0lEQVQIHWNgAAIAAAUAAY27m/MAAAAASUVORK5CYII=" data-src="https://cors.mhuig.top/?r=https://juejin.cn&url=https://p6-xtjj-sign.byteimg.com/tos-cn-i-73owjymdk6/fe88c446a5384a3285b169a7176d2f35~tplv-73owjymdk6-jj-mark-v1:0:0:0:0:5o6Y6YeR5oqA5pyv56S-5Yy6IEAg5YmN56uv5LmL6JmO6ZmI6ZqP5piT:q75.awebp?rk3s=f64ab15b&x-expires=1798532132&x-signature=D1HBlL96CXoZClOygEtjkKzpUnw%3D"></div><span class="title">TypeScript 7.1 支持 .vue、.sql、.toml 文件的类型检查和跳转</span></a><a class="item" href="/rss/d4745aa2.html" title="【年度特别活动】AI 记录了我的 2026"><div class="img"><img class="lazy" src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAABGdBTUEAALGPC/xhBQAAADhlWElmTU0AKgAAAAgAAYdpAAQAAAABAAAAGgAAAAAAAqACAAQAAAABAAAAAaADAAQAAAABAAAAAQAAAADa6r/EAAAAC0lEQVQIHWNgAAIAAAUAAY27m/MAAAAASUVORK5CYII=" data-src="https://cors.mhuig.top/?r=https://juejin.cn&url=https://p6-xtjj-sign.byteimg.com/tos-cn-i-73owjymdk6/5607df51bdd141e395f133e400f857e3~tplv-73owjymdk6-jj-mark-v1:0:0:0:0:5o6Y6YeR5oqA5pyv56S-5Yy6IEAg5o6Y6YeR6YWx:q75.awebp?rk3s=f64ab15b&x-expires=1798805037&x-signature=61d3Xtrgni5tiwfC3HKapLn2Enk%3D"></div><span class="title">【年度特别活动】AI 记录了我的 2026</span></a><a class="item" href="/rss/9bc8af8b.html" title="三年同事，一场离别，以及一份小小的礼物"><div class="img"><img class="lazy" src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAABGdBTUEAALGPC/xhBQAAADhlWElmTU0AKgAAAAgAAYdpAAQAAAABAAAAGgAAAAAAAqACAAQAAAABAAAAAaADAAQAAAABAAAAAQAAAADa6r/EAAAAC0lEQVQIHWNgAAIAAAUAAY27m/MAAAAASUVORK5CYII=" data-src="https://picsum.photos/400/300?random=9187"></div><span class="title">三年同事，一场离别，以及一份小小的礼物</span></a><a class="item" href="/rss/3e87a544.html" title="国产编程语言 MoonBit 融资 7000 万，AI 时代为什么还需要新的编程语言？"><div class="img"><img class="lazy" src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAABGdBTUEAALGPC/xhBQAAADhlWElmTU0AKgAAAAgAAYdpAAQAAAABAAAAGgAAAAAAAqACAAQAAAABAAAAAaADAAQAAAABAAAAAQAAAADa6r/EAAAAC0lEQVQIHWNgAAIAAAUAAY27m/MAAAAASUVORK5CYII=" data-src="https://cors.mhuig.top/?r=https://juejin.cn&url=https://p9-xtjj-sign.byteimg.com/tos-cn-i-73owjymdk6/6066661038a94e1ca204bcf5d2a6b85b~tplv-73owjymdk6-jj-mark-v1:0:0:0:0:5o6Y6YeR5oqA5pyv56S-5Yy6IEAg5YmN56uv5LmL6JmO6ZmI6ZqP5piT:q75.awebp?rk3s=f64ab15b&x-expires=1798682459&x-signature=A6%2FeXGFQYJTBKxfwv47zTifTWdE%3D"></div><span class="title">国产编程语言 MoonBit 融资 7000 万，AI 时代为什么还需要新的编程语言？</span></a><a class="item" href="/rss/6b02d089.html" title="用 AI 写歌、做游戏：一个普通创作者的「个人媒体」实践"><div class="img"><img class="lazy" src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAABGdBTUEAALGPC/xhBQAAADhlWElmTU0AKgAAAAgAAYdpAAQAAAABAAAAGgAAAAAAAqACAAQAAAABAAAAAaADAAQAAAABAAAAAQAAAADa6r/EAAAAC0lEQVQIHWNgAAIAAAUAAY27m/MAAAAASUVORK5CYII=" data-src="https://cors.mhuig.top/?r=https://juejin.cn&url=https://p6-xtjj-sign.byteimg.com/tos-cn-i-73owjymdk6/fe74472c85504a0a81344f15b6c17c3d~tplv-73owjymdk6-jj-mark-v1:0:0:0:0:5o6Y6YeR5oqA5pyv56S-5Yy6IEAgQmFpaGFpX0lEUA==:q75.awebp?rk3s=f64ab15b&x-expires=1798597306&x-signature=b%2FP6spCLhAZpLKPKSN4jfREI9II%3D"></div><span class="title">用 AI 写歌、做游戏：一个普通创作者的「个人媒体」实践</span></a><a class="item" href="/rss/28f3d4e7.html" title="看完 Manus 团队北大分享：记录几个关于 Agent 架构与产品设计的思考"><div class="img"><img class="lazy" src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAABGdBTUEAALGPC/xhBQAAADhlWElmTU0AKgAAAAgAAYdpAAQAAAABAAAAGgAAAAAAAqACAAQAAAABAAAAAaADAAQAAAABAAAAAQAAAADa6r/EAAAAC0lEQVQIHWNgAAIAAAUAAY27m/MAAAAASUVORK5CYII=" data-src="https://cors.mhuig.top/?r=https://juejin.cn&url=https://p9-xtjj-sign.byteimg.com/tos-cn-i-73owjymdk6/f10e67b5bb574d31b072a28b8efc7395~tplv-73owjymdk6-jj-mark-v1:0:0:0:0:5o6Y6YeR5oqA5pyv56S-5Yy6IEAgdGVjaF96amY=:q75.awebp?rk3s=f64ab15b&x-expires=1798909690&x-signature=L1iKrKYBzQ7prMiYy7T3ImYwQMg%3D"></div><span class="title">看完 Manus 团队北大分享：记录几个关于 Agent 架构与产品设计的思考</span></a><a class="item" href="/rss/4f3a5f96.html" title="从手机到车机、单片机：整理了 461 个开发项目后，我重新理解了跨平台"><div class="img"><img class="lazy" src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAABGdBTUEAALGPC/xhBQAAADhlWElmTU0AKgAAAAgAAYdpAAQAAAABAAAAGgAAAAAAAqACAAQAAAABAAAAAaADAAQAAAABAAAAAQAAAADa6r/EAAAAC0lEQVQIHWNgAAIAAAUAAY27m/MAAAAASUVORK5CYII=" data-src="https://picsum.photos/400/300?random=4612"></div><span class="title">从手机到车机、单片机：整理了 461 个开发项目后，我重新理解了跨平台</span></a></div></section></div>
+
+
+
+
+
+      
+<footer class="page-footer reveal fs12"><hr><div class="sitemap"><div class="sitemap-group"><span class="fs14">RSS</span><a href="/">近期</a><a href="/categories/">分类</a><a href="/tags/">标签</a><a href="/archives/">归档</a></div><div class="sitemap-group"><span class="fs14">Support</span><a target="_blank" rel="noopener" href="https://blog.mhuig.top/">博客</a><a target="_blank" rel="noopener" href="https://ssl.mhuig.top/">SSL Status</a><a target="_blank" rel="external nofollow noopener noreferrer" href="https://mhuig.instatus.com/">Status Monitors</a></div><div class="sitemap-group"><span class="fs14">社交</span><a target="_blank" rel="noopener" href="https://blog.mhuig.top/pages/friends/">友链</a><a target="_blank" rel="noopener" href="https://blog.mhuig.top/pages/about/">留言板</a></div><div class="sitemap-group"><span class="fs14">更多</span><a target="_blank" rel="noopener" href="https://mhuig.top/">关于我</a><a target="_blank" rel="external nofollow noopener noreferrer" href="https://github.com/MHuiG">GitHub</a><a href="/contact/">Contact</a><a href="/privacy-policy/">隐私政策</a></div></div><div class="text"><p>本站由 <a target="_blank" rel="noopener" href="https://mhuig.top/">MHuiG</a> 使用 <a target="_blank" rel="external nofollow noopener noreferrer" href="https://github.com/xaoxuu/hexo-theme-stellar">Stellar</a> 主题创建，您可以在 <a target="_blank" rel="external nofollow noopener noreferrer" href="https://github.com/MHG-LAB/RSSBOX">GitHub</a> 找到本站源码<br>本博客所有文章除特别声明外，均采用 <a target="_blank" rel="external nofollow noopener noreferrer" href="https://github.com/me-shaon/GLWTPL/blob/master/translations/LICENSE_zh-CN">GLWT（Good Luck With That，祝你好运）公共许可证</a> 许可协议，转载请注明出处。</p>
+</div></footer>
+
+      <div class="float-panel mobile-only blur" style="display:none">
+  <button type="button" class="sidebar-toggle mobile" onclick="sidebar.toggle()">
+    <svg class="icon" style="width: 1em; height: 1em;vertical-align: middle;fill: currentColor;overflow: hidden;" viewbox="0 0 1024 1024" version="1.1" xmlns="http://www.w3.org/2000/svg" p-id="15301"><path d="M566.407 808.3c26.9-0.1 49.3-20.8 51.6-47.6-1.9-27.7-23.9-49.7-51.6-51.6h-412.6c-28.2-1.4-52.6 19.5-55.5 47.6 2.3 26.8 24.6 47.5 51.6 47.6h416.5v4z m309.3-249.9c26.9-0.1 49.3-20.8 51.6-47.6-2.2-26.8-24.6-47.5-51.6-47.6h-721.9c-27.7-2.8-52.5 17.4-55.3 45.1-0.1 0.8-0.1 1.7-0.2 2.5 0.9 27.2 23.6 48.5 50.7 47.6H875.707z m-103.1-245.9c26.9-0.1 49.3-20.8 51.6-47.6-0.4-28.3-23.2-51.1-51.5-51.6h-618.9c-29.5-1.1-54.3 21.9-55.5 51.4v0.2c1.4 27.8 25.2 49.2 53 47.8 0.8 0 1.7-0.1 2.5-0.2h618.8z" p-id="15302"/><path d="M566.407 808.3c26.9-0.1 49.3-20.8 51.6-47.6-1.9-27.7-23.9-49.7-51.6-51.6h-412.6c-28.2-1.4-52.6 19.5-55.5 47.6 1.9 27.7 23.9 49.7 51.6 51.6h416.5z m309.3-249.9c26.9-0.1 49.3-20.8 51.6-47.6-2.2-26.8-24.6-47.5-51.6-47.6h-721.9c-27.7-2.8-52.5 17.4-55.3 45.1-0.1 0.8-0.1 1.7-0.2 2.5 0.9 27.2 23.6 48.5 50.7 47.6H875.707z m-103.1-245.9c26.9-0.1 49.3-20.8 51.6-47.6-0.4-28.3-23.2-51.1-51.5-51.6h-618.9c-29.5-1.1-54.3 21.9-55.5 51.4v0.2c1.4 27.8 25.2 49.2 53 47.8 0.8 0 1.7-0.1 2.5-0.2h618.8z" p-id="15303"/></svg>
+  </button>
+</div>
+
+    </div>
+  </div>
+  <div class="scripts">
+    <script type="text/javascript">
+  stellar = {
+    // 懒加载 css https://github.com/filamentgroup/loadCSS
+    loadCSS: (href, before, media, attributes) => {
+      var doc = window.document;
+      var ss = doc.createElement("link");
+      var ref;
+      if (before) {
+        ref = before;
+      } else {
+        var refs = (doc.body || doc.getElementsByTagName("head")[0]).childNodes;
+        ref = refs[refs.length - 1];
+      }
+      var sheets = doc.styleSheets;
+      if (attributes) {
+        for (var attributeName in attributes) {
+          if (attributes.hasOwnProperty(attributeName)) {
+            ss.setAttribute(attributeName, attributes[attributeName]);
+          }
+        }
+      }
+      ss.rel = "stylesheet";
+      ss.href = href;
+      ss.media = "only x";
+      function ready(cb) {
+        if (doc.body) {
+          return cb();
+        }
+        setTimeout(function () {
+          ready(cb);
+        });
+      }
+      ready(function () {
+        ref.parentNode.insertBefore(ss, before ? ref : ref.nextSibling);
+      });
+      var onloadcssdefined = function (cb) {
+        var resolvedHref = ss.href;
+        var i = sheets.length;
+        while (i--) {
+          if (sheets[i].href === resolvedHref) {
+            return cb();
+          }
+        }
+        setTimeout(function () {
+          onloadcssdefined(cb);
+        });
+      };
+      function loadCB() {
+        if (ss.addEventListener) {
+          ss.removeEventListener("load", loadCB);
+        }
+        ss.media = media || "all";
+      }
+      if (ss.addEventListener) {
+        ss.addEventListener("load", loadCB);
+      }
+      ss.onloadcssdefined = onloadcssdefined;
+      onloadcssdefined(loadCB);
+      return ss;
+    },
+
+    // 从 butterfly 和 volantis 获得灵感
+    loadScript: (src, opt) => new Promise((resolve, reject) => {
+      var script = document.createElement('script');
+      script.src = src;
+      if (opt) {
+        for (let key of Object.keys(opt)) {
+          script[key] = opt[key]
+        }
+      } else {
+        // 默认异步，如果需要同步，第二个参数传入 {} 即可
+        script.async = true
+      }
+      script.onerror = reject
+      script.onload = script.onreadystatechange = function() {
+        const loadState = this.readyState
+        if (loadState && loadState !== 'loaded' && loadState !== 'complete') return
+        script.onload = script.onreadystatechange = null
+        resolve()
+      }
+      document.head.appendChild(script)
+    }),
+
+    // https://github.com/jerryc127/hexo-theme-butterfly
+    jQuery: (fn) => {
+      if (typeof jQuery === 'undefined') {
+        stellar.loadScript(stellar.plugins.jQuery).then(fn)
+      } else {
+        fn()
+      }
+    }
+  };
+  stellar.github = 'https://github.com/xaoxuu/hexo-theme-stellar/tree/1.9.0';
+  stellar.config = {
+    date_suffix: {
+      just: '刚刚',
+      min: '分钟前',
+      hour: '小时前',
+      day: '天前',
+      month: '个月前',
+    },
+  };
+
+  // required plugins (only load if needs)
+  stellar.plugins = {
+    jQuery: 'https://static.mhuig.top/npm/jquery@3.5.1/dist/jquery.min.js',
+    sitesjs: '/js/plugins/sites.js',
+    friendsjs: '/js/plugins/friends.js',
+  };
+
+  // optional plugins
+  if ('true' == 'true') {
+    stellar.plugins.lazyload = Object.assign({"enable":true,"js":"https://static.mhuig.top/npm/vanilla-lazyload@17.3.1/dist/lazyload.min.js","transition":"blur"});
+  }
+  if ('true' == 'true') {
+    stellar.plugins.swiper = Object.assign({"enable":true,"css":"https://unpkg.com/swiper@6/swiper-bundle.min.css","js":"https://unpkg.com/swiper@6/swiper-bundle.min.js"});
+  }
+  if ('' == 'true') {
+    stellar.plugins.scrollreveal = Object.assign({"enable":null,"js":"https://static.mhuig.top/npm/scrollreveal@4.0.9/dist/scrollreveal.min.js","distance":"8px","duration":500,"interval":100,"scale":1});
+  }
+  if ('true' == 'true') {
+    stellar.plugins.preload = Object.assign({"enable":true,"service":"flying_pages","instant_page":"https://static.mhuig.top/gh/volantis-x/cdn-volantis@4.1.2/js/instant_page.js","flying_pages":"https://static.mhuig.top/gh/gijo-varghese/flying-pages@2.1.2/flying-pages.min.js"});
+  }
+  if ('true' == 'true') {
+    stellar.plugins.fancybox = Object.assign({"enable":true,"js":"https://static.mhuig.top/npm/@fancyapps/ui@4.0/dist/fancybox.umd.js","css":"https://static.mhuig.top/npm/@fancyapps/ui@4.0/dist/fancybox.css","selector":".swiper-slide img,article.content img"});
+  }
+  if ('false' == 'true') {
+    stellar.plugins.heti = Object.assign({"enable":false,"css":"https://unpkg.com/heti/umd/heti.min.css","js":"https://unpkg.com/heti/umd/heti-addon.min.js"});
+  }
+</script>
+
+<!-- required -->
+
+  
+<script src="/js/main.js" async></script>
+
+
+
+<!-- optional -->
+
+
+
+<!-- inject -->
+
+
+  </div>
+</body>
+</html>

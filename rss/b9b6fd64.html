@@ -1,0 +1,368 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+
+<head>
+  <meta name="generator" content="Hexo 6.3.0">
+  <meta charset="utf-8">
+  
+
+  <meta http-equiv="x-dns-prefetch-control" content="on">
+  <link rel="dns-prefetch" href="https://fastly.jsdelivr.net">
+  <link rel="preconnect" href="https://fastly.jsdelivr.net" crossorigin>
+  <link rel="dns-prefetch" href="//unpkg.com">
+
+  <meta name="renderer" content="webkit">
+  <meta name="force-rendering" content="webkit">
+  <meta http-equiv="X-UA-Compatible" content="IE=Edge,chrome=1">
+  <meta name="HandheldFriendly" content="True">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
+  <meta name="theme-color" content="#f8f8f8">
+  <title>You Can't Leak an OIDC Token Your Worker Never Sees: OIDC Bindings for Workers - RSSBOX</title>
+
+  
+    <meta name="description" content="Static API tokens are a liability: if one leaks, it stays valid until you notice and revoke it.OpenID Connect (OIDC) workload identity narrows that window by replacing static keys with short-lived to">
+<meta property="og:type" content="article">
+<meta property="og:title" content="You Can&#39;t Leak an OIDC Token Your Worker Never Sees: OIDC Bindings for Workers">
+<meta property="og:url" content="https://rssbox.mhuig.top/rss/b9b6fd64.html">
+<meta property="og:site_name" content="RSSBOX">
+<meta property="og:description" content="Static API tokens are a liability: if one leaks, it stays valid until you notice and revoke it.OpenID Connect (OIDC) workload identity narrows that window by replacing static keys with short-lived to">
+<meta property="og:locale" content="zh_CN">
+<meta property="article:published_time" content="2026-12-16T14:00:00.000Z">
+<meta property="article:modified_time" content="2026-12-16T14:00:00.000Z">
+<meta property="article:author" content="MHuiG">
+<meta property="article:tag" content="These Blogs">
+<meta property="article:tag" content="Cloudflare">
+<meta name="twitter:card" content="summary_large_image">
+  
+  
+
+  <!-- feed -->
+  
+    <link rel="alternate" href="/atom.xml" title="RSSBOX" type="application/atom+xml">
+  
+
+  
+    
+<link rel="stylesheet" href="/css/main.css">
+
+  
+
+  
+
+  
+
+  
+
+
+  
+</head>
+
+<body>
+  
+
+
+
+
+  <div class="l_body" id="start">
+    <aside class="l_left" layout="post">
+    
+
+
+<header class="header">
+
+<div class="logo-wrap"><a class="avatar" target="_blank" rel="noopener" href="https://mhuig.top/"><div class="bg" style="opacity:0;background-image:url(https://static.mhuig.top/gh/cdn-x/placeholder@1.0.2/avatar/round/rainbow64@3x.webp);"></div><img no-lazy class="avatar" src="/avatar.png" onerror="javascript:this.classList.add('error');this.src='https://static.mhuig.top/gh/cdn-x/placeholder@1.0.1/image/2659360.svg';"></a><a class="title" href="/"><div class="main">RSSBOX</div><div class="sub normal cap">MHuiGのRSS订阅</div><div class="sub hover cap" style="opacity:0">rssbox.mhuig.top</div></a></div>
+<nav class="menu dis-select"><a class="nav-item active" href="/">RSS</a><a class="nav-item" target="_blank" rel="noopener" href="https://blog.mhuig.top/">博客</a><a class="nav-item" target="_blank" rel="noopener" href="https://mhuig.top/">关于</a></nav></header>
+
+<div class="widgets">
+
+<div class="widget-wrap single" id="toc"><div class="widget-header cap dis-select"><span class="name">本文目录</span></div><div class="widget-body fs14"><div class="doc-tree active"><ol class="toc"><li class="toc-item toc-level-2"><a class="toc-link"><span class="toc-text">Your code calls fetch(). The Workers runtime handles auth</span></a></li><li class="toc-item toc-level-2"><a class="toc-link"><span class="toc-text">Why both egress proxies and standard OIDC still leave secrets at risk</span></a></li><li class="toc-item toc-level-2"><a class="toc-link"><span class="toc-text">How federated_credentials keeps tokens out of your Worker’s memory</span></a></li><li class="toc-item toc-level-2"><a class="toc-link"><span class="toc-text">Build your own binding to any provider, using oidc_tokens and Workers RPC</span></a><ol class="toc-child"><li class="toc-item toc-level-3"><a class="toc-link"><span class="toc-text">Why federated_credentials and oidc_tokens are separate bindings with separate issuers</span></a></li><li class="toc-item toc-level-3"><a class="toc-link"><span class="toc-text">Test in Worker Previews without risking using production credentials</span></a></li></ol></li><li class="toc-item toc-level-2"><a class="toc-link"><span class="toc-text">Built for the post-quantum transition</span></a></li><li class="toc-item toc-level-2"><a class="toc-link"><span class="toc-text">Get started</span></a></li></ol></div></div></div>
+
+
+</div>
+<footer class="footer dis-select"><div class="social-wrap"><a class="social" href="https://github.com/MHuiG" target="_blank" rel="external nofollow noopener noreferrer"><img class="lazy" src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAABGdBTUEAALGPC/xhBQAAADhlWElmTU0AKgAAAAgAAYdpAAQAAAABAAAAGgAAAAAAAqACAAQAAAABAAAAAaADAAQAAAABAAAAAQAAAADa6r/EAAAAC0lEQVQIHWNgAAIAAAUAAY27m/MAAAAASUVORK5CYII=" data-src="https://static.mhuig.top/gh/cdn-x/placeholder@1.0.3/social/08a41b181ce68.svg"></a><a class="social" href="https://music.163.com/#/user/home?id=63035382" target="_blank" rel="external nofollow noopener noreferrer"><img class="lazy" src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAABGdBTUEAALGPC/xhBQAAADhlWElmTU0AKgAAAAgAAYdpAAQAAAABAAAAGgAAAAAAAqACAAQAAAABAAAAAaADAAQAAAABAAAAAQAAAADa6r/EAAAAC0lEQVQIHWNgAAIAAAUAAY27m/MAAAAASUVORK5CYII=" data-src="https://static.mhuig.top/gh/cdn-x/placeholder@1.0.3/social/3845874.svg"></a><a class="social" href="/contact/" rel="noopener noreferrer"><img class="lazy" src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAABGdBTUEAALGPC/xhBQAAADhlWElmTU0AKgAAAAgAAYdpAAQAAAABAAAAGgAAAAAAAqACAAQAAAABAAAAAaADAAQAAAABAAAAAQAAAADa6r/EAAAAC0lEQVQIHWNgAAIAAAUAAY27m/MAAAAASUVORK5CYII=" data-src="https://static.mhuig.top/gh/cdn-x/placeholder@1.0.3/social/a1b00e20f425d.svg"></a></div></footer>
+
+    </aside>
+    <div class="l_main">
+      
+
+      
+
+
+<div class="bread-nav fs12"><div id="breadcrumb"><a class="cap breadcrumb" href="/">主页</a><span class="sep"></span><a class="cap breadcrumb" href="/">文章</a><span class="sep"></span><a class="cap breadcrumb-link" href="/categories/these-blogs/">These Blogs</a> <span class="sep"></span> <a class="cap breadcrumb-link" href="/categories/these-blogs/cloudflare/">Cloudflare</a></div><div id="post-meta">发布于&nbsp;<time datetime="2026-12-16T14:00:00.000Z">2026-12-16</time></div></div>
+
+<article class="content md post">
+<h1 class="article-title"><span>You Can't Leak an OIDC Token Your Worker Never Sees: OIDC Bindings for Workers</span></h1>
+<div>
+<p>Static API tokens are a liability: if one leaks, it stays valid until you notice and revoke it.</p><p><a target="_blank" rel="external nofollow noopener noreferrer" href="https://openid.net/developers/how-connect-works/"><span style="text-decoration:underline">OpenID Connect (OIDC)</span></a> workload identity narrows that window by replacing static keys with short-lived tokens. But OIDC still leaves two secrets in your application's hands — the OIDC token your platform signs, and the short-lived credential the external service returns. If either token leaks, an attacker may be able to use it before it expires.</p><p>This is the same boundary problem that teams building AI agents and sandboxes are grappling with right now. To keep secrets out of untrusted code, the industry has converged on credential-injecting egress proxies — keeping API keys outside the sandbox and injecting them only on outbound requests to allowlisted hosts. That keeps keys out of the sandbox, but most egress proxies still hold long-lived static keys (or raw OIDC tokens) in memory.</p><p>We looked at both problems and asked: how can we enforce that boundary directly in the Cloudflare Workers runtime? How can we keep both the OIDC token and the short-lived provider credential completely out of your Worker's reach, to prevent vulnerabilities?</p><p>The answer, on Cloudflare, is <a target="_blank" rel="external nofollow noopener noreferrer" href="https://blog.cloudflare.com/workers-environment-live-object-bindings/"><span style="text-decoration:underline">capability bindings</span></a>. Capability bindings already eliminate credential leaks for Cloudflare services — when you bind a Worker to a KV namespace or D1 database, your Worker never sees an API key, and you cannot leak an API key if there is no API key. But until now, that guarantee stopped the moment your Worker talked to an external cloud or inference provider.</p><p>And so today we’re making <a target="_blank" rel="external nofollow noopener noreferrer" href="https://developers.cloudflare.com/workers/configuration/federated-credentials/"><span style="text-decoration:underline">two new bindings available in the Cloudflare Workers runtime</span></a>, in open beta:</p><ul><li><strong>Federated credential bindings (</strong><code>federated_credentials</code><strong>)</strong> extend capability bindings across cloud boundaries by exposing a scoped <code>fetch()</code> API, with built-in support for AWS, Google Cloud, Anthropic, and OpenAI today, and more providers coming soon.</li><li><strong>OIDC token bindings (</strong><code>oidc_tokens</code><strong>)</strong> return a raw signed OIDC JWT via <code>getToken()</code> for custom providers and internal APIs.</li></ul><h2>Your code calls fetch(). The Workers runtime handles auth</h2><p>With <code>federated_credentials</code>, you get the security guarantees of a credential-injecting egress proxy directly in your Worker — with no sidecar container, no certificate authority to manage, and zero static keys.</p><p>Here is what it looks like in practice. For example, to connect a Worker to AWS, start by declaring a <code>federated_credentials</code> binding on your Worker and deploying it:</p><pre><code class="language-typescript">// cloudflare.config.ts
+import &#123; bindings, defineConfig &#125; from "cf/config";
+import * as entrypoint from "./src/index.ts" with &#123; type: "cf-worker" &#125;;
+
+<p>export default defineConfig(&amp;#123;<br>  worker: &amp;#123;<br>    name: “orders-worker”,<br>    entrypoint,<br>    compatibilityDate: “2026-12-07”,<br>    env: &amp;#123;<br>      ORDERS_AWS: bindings.federatedCredential(&amp;#123;<br>        provider: “aws”,<br>        roleArn: “arn:aws:iam::123456789012:role&#x2F;orders-worker”,<br>        region: “eu-west-1”,<br>      &amp;#125;),<br>    &amp;#125;,<br>  &amp;#125;,<br>&amp;#125;);</p></code></pre><p>Cloudflare assigns your Worker a permanent <code>&lt;WORKER_ID&gt;</code> on its first deploy (retrievable with <code>cf workers get &lt;WORKER_NAME&gt;</code> or the Cloudflare API). That ID stays the same if you rename the Worker, and changes if you delete and recreate it — so deleting and recreating a Worker with the same name can never hijack an existing role.</p><p>Next, register the Cloudflare <code>/federated</code> issuer as an IAM OIDC identity provider in AWS and pin your IAM role trust policy to that Worker’s subject:</p><pre><code class="language-json">&#123;<br>  "Version": "2012-10-17",<br>  "Statement": [<br>    &#123;<br>      "Effect": "Allow",<br>      "Principal": &#123;<br>        "Federated": "arn:aws:iam::123456789012:oidc-provider/oidc.cloudflare.com/accounts/&lt;ACCOUNT_ID&gt;/federated"<br>      &#125;,<br>      "Action": "sts:AssumeRoleWithWebIdentity",<br>      "Condition": &#123;<br>        "Bool": &#123; "sts:RoleAuthorizedByIdp": "true" &#125;,<p></p>
+<pre><code>    &quot;StringEquals&quot;: &amp;#123;
+      &quot;oidc.cloudflare.com/accounts/&amp;lt;ACCOUNT_ID&amp;gt;/federated:aud&quot;: &quot;sts.amazonaws.com&quot;,
+      &quot;oidc.cloudflare.com/accounts/&amp;lt;ACCOUNT_ID&amp;gt;/federated:sub&quot;: &quot;worker:&amp;lt;WORKER_ID&amp;gt;&quot;
+    &amp;#125;
+  &amp;#125;
+&amp;#125;
+</code></pre>
+<p>  ]<br>&#125;</p></code></pre><p>And with that, your Worker gets a <code>fetch()</code> API that signs requests with AWS SigV4 automatically:</p><pre><code class="language-typescript">export default &#123;<br>  async fetch(_request: Request, env: Env): Promise&lt;Response&gt; &#123;<br>    const s3Response = await env.ORDERS_AWS.fetch("<a target="_blank" rel="external nofollow noopener noreferrer" href="https://orders-bucket.s3.eu-west-1.amazonaws.com/latest.json&quot;">https://orders-bucket.s3.eu-west-1.amazonaws.com/latest.json&quot;</a>);<p></p>
+<pre><code>return Response.json(&amp;#123; s3Status: s3Response.status &amp;#125;);
+</code></pre>
+<p>  &#125;,<br>&#125; satisfies ExportedHandler&lt;Env&gt;;</p></code></pre><p>The same pattern above works for inference providers like Anthropic and OpenAI, meaning you no longer have to store long-lived API keys as secrets:</p><pre><code class="language-typescript">import Anthropic from "@anthropic-ai/sdk";<p></p>
+<p>export default &#123;<br>  async fetch(_request: Request, env: Env): Promise&lt;Response&gt; &#123;<br>    const anthropic = new Anthropic(&#123;<br>      // The binding strips the placeholder value before forwarding.<br>      apiKey: "oidc-managed",<br>      fetch: (url, init) =&gt; env.ANTHROPIC.fetch(url, init),<br>    &#125;);</p>
+<pre><code>const message = await anthropic.messages.create(&amp;#123;
+  model: &quot;claude-sonnet-5-5&quot;,
+  max_tokens: 256,
+  messages: [&amp;#123; role: &quot;user&quot;, content: &quot;Summarize today&#39;s order volume.&quot; &amp;#125;],
+&amp;#125;);
+
+return Response.json(message);
+</code></pre>
+<p>  &#125;,<br>&#125; satisfies ExportedHandler&lt;Env&gt;;</p></code></pre><h2>Why both egress proxies and standard OIDC still leave secrets at risk</h2><p>When engineering teams move away from static keys inside application code or agent sandboxes, they usually land on one of two approaches: a credential-injecting egress proxy holding static keys, or standard OIDC workload identity inside their application or proxy.</p><p>Both are steps forward, but both leave sensitive credentials in userland memory:</p><!-- unsupported block: htmlBlock --><p>With standard OIDC, the code that handles the exchange holds two secrets in memory, whether it runs in your app or in an egress proxy:</p><ol><li>The signed OIDC JWT returned by the identity provider (IdP)</li><li>The temporary credential returned by the external provider (e.g., OpenAI or Google Cloud)</li></ol><!-- unsupported block: image --><p>Even a short-lived credential can leak. Here are three ways that can happen in your application or egress proxy:</p><ul><li><strong>Accidental logging</strong>: Debug logs, error traces, or observability pipelines capture an Authorization header or token payload.</li><li><strong>SSRF and redirect replay</strong>: An application or proxy is tricked into following a 302 redirect or mismatching a host allowlist, forwarding a live credential to an attacker-controlled domain.</li><li><strong>Supply chain and prompt-injection exfiltration</strong>: A compromised npm package, malicious MCP tool, or injected instruction reads the credential out of memory and sends it elsewhere.</li></ul><p>On top of these security risks, everyone ends up reimplementing the same plumbing: fetching a JWT, posting to a provider token endpoint, caching credentials with a refresh margin, and handling retries. You’re forced to either use heavyweight SDKs that abstract this away, or implement it yourself.</p><h2>How <code>federated_credentials</code> keeps tokens out of your Worker’s memory</h2><p>Your Worker’s isolate never shares memory with the code that signs OIDC JWTs or exchanges provider credentials. Cloudflare handles OIDC signing, token exchange, caching, and request authentication outside your Worker’s execution context.</p><!-- unsupported block: image --><p>The only thing your application receives is an <code>env.&lt;BINDING&gt;.fetch(request)</code> binding — which it can only use to call the configured provider (such as Google Cloud, OpenAI, etc.).</p><p>When your Worker calls the <code>env.&lt;BINDING&gt;.fetch(request) </code>binding, the following steps happen:</p><ol><li><strong>Validate the destination first.</strong> Before signing a token or calling a provider exchange endpoint, the binding rejects non-HTTPS URLs, custom ports, URL userinfo, and any host outside the provider’s allowlist.</li><li><strong>Sign and exchange on a cache miss.</strong> If no fresh credential exists in the OIDC binding isolate’s in-memory cache, Cloudflare signs a fresh five-minute OIDC JWT and exchanges it with the provider’s token endpoint.</li><li><strong>Strip caller credentials and block redirects.</strong> The binding sets <code>redirect: "manual"</code> on every request. It strips <code>Authorization</code> and provider-specific headers such as <code>X-Amz-Security-Token</code> for AWS and <code>x-api-key</code> for Anthropic. It also removes signatures and tokens from the query string. An upstream 302 response can never trick the runtime into replaying an authorization header against an attacker’s domain.</li><li><strong>Authenticate and forward the request.</strong> For AWS, the binding signs the request with AWS Signature Version 4 (SigV4) using the temporary STS credentials and sets <code>Authorization</code>, <code>X-Amz-Date</code>, and <code>X-Amz-Security-Token</code>. For Google APIs, Anthropic, and OpenAI, it puts the access token in the <code>Authorization</code> header. For Cloud Run, it puts the Google-signed ID token in <code>X-Serverless-Authorization</code>. The runtime sends the request and returns the Response to your Worker, without the OIDC JWT or the provider credential ever entering your Worker’s memory.</li></ol><p>Each signed JWT identifies the Cloudflare account and the specific Worker making the request. For example:</p><pre><code class="language-json">&#123;<br>  "iss": "<a target="_blank" rel="external nofollow noopener noreferrer" href="https://oidc.cloudflare.com/accounts/&lt;ACCOUNT_ID&gt;/federated&quot;">https://oidc.cloudflare.com/accounts/&lt;ACCOUNT_ID&gt;/federated&quot;</a>,<br>  "sub": "worker:&lt;WORKER_ID&gt;",<br>  "aud": "sts.amazonaws.com",<br>  "<a target="_blank" rel="external nofollow noopener noreferrer" href="https://aws.amazon.com/roles&quot;">https://aws.amazon.com/roles&quot;</a>: ["arn:aws:iam::123456789012:role/orders-worker"],<br>  "<a target="_blank" rel="external nofollow noopener noreferrer" href="https://aws.amazon.com/role_session_name&quot;">https://aws.amazon.com/role_session_name&quot;</a>: "worker-&lt;WORKER_ID&gt;",<br>  "<a target="_blank" rel="external nofollow noopener noreferrer" href="https://aws.amazon.com/session_duration&quot;">https://aws.amazon.com/session_duration&quot;</a>: 900,<br>  "iat": 1796500000,<br>  "exp": 1796500300,<br>  "jti": "9b1deb4d-3b7d-4bad-9bdd-2b0d7b3dcb6d"<br>&#125;</code></pre><h2>Build your own binding to any provider, using <code>oidc_tokens</code> and Workers RPC</h2><p>Today, <code>federated_credentials</code> supports AWS, Google Cloud, Anthropic, and OpenAI. What if you need to call another provider, or an internal API? What if you’re building your own egress proxy for sandboxes and untrusted code?</p><p>We’ve built a <span style="text-decoration:underline">separate</span> binding for this — <code>oidc_tokens</code>. Rather than <code>fetch()</code>, <code>oidc_tokens</code> provides a <code>getToken()</code> method, which signs and returns a fresh JWT.</p><p>Because <code>getToken()</code> puts a raw JWT in Worker memory, you should avoid adding <code>oidc_tokens</code> bindings to every application Worker. Instead, create a separate Worker with the <code>oidc_tokens</code> binding, and have other Workers call it via a <a target="_blank" rel="external nofollow noopener noreferrer" href="https://developers.cloudflare.com/workers/runtime-apis/bindings/service-bindings/"><span style="text-decoration:underline">Service binding</span></a>. From the perspective of your application Workers, you get the same non-extractable security boundary as a <code>federated_credentials</code> binding, for any provider. Only your gateway Worker handles the JWT and the access token.</p><p>For example, let’s say your teams need to read invoice JSON files from Azure Blob Storage without storing Azure client secrets or exposing tokens to calling Workers.</p><p>First, configure the gateway Worker:</p><pre><code class="language-typescript">// cloudflare.config.ts<br>import &#123; bindings, defineConfig &#125; from "cf/config";<br>import * as entrypoint from "./src/index.ts" with &#123; type: "cf-worker" &#125;;<p></p>
+<p>export default defineConfig(&#123;<br>  worker: &#123;<br>    name: "azure-storage-gateway",<br>    entrypoint,<br>    compatibilityDate: "2026-12-07",<br>    workersDev: false,<br>    env: &#123;<br>      AZURE_TENANT_ID: bindings.text("00000000-0000-0000-0000-000000000000"),<br>      AZURE_CLIENT_ID: bindings.text("11111111-1111-1111-1111-111111111111"),<br>      AZURE_STORAGE_ACCOUNT: bindings.text("acmeinvoices"),<br>      AZURE_OIDC: bindings.oidcToken(&#123;<br>        audience: "api://AzureADTokenExchange",<br>        alg: "RS256",<br>      &#125;),<br>    &#125;,<br>  &#125;,<br>&#125;);</p></code></pre><p>Note two settings in that config: <code>alg: "RS256"</code> (because Microsoft Entra ID requires RSA signatures, whereas <code>oidc_tokens</code> defaults to <code>ES256</code>) and <code>workersDev: false</code> (so the gateway has no public URL and can only be reached by Workers in your account via a Service binding).</p><p>When you deploy this Worker with <code>cf deploy</code> (or <code>wrangler deploy</code>), the CLI prints its issuer (<code><a target="_blank" rel="external nofollow noopener noreferrer" href="https://oidc.cloudflare.com/accounts/&lt;ACCOUNT_ID">https://oidc.cloudflare.com/accounts/&lt;ACCOUNT_ID</a>&gt;</code>) and subject (<code>worker:&lt;WORKER_ID&gt;</code>). Register those values in a federated identity credential on your Microsoft Entra ID app registration, and grant that app read access to your storage container.</p><p>Next, write the gateway Worker:</p><pre><code class="language-typescript">// src/index.ts<br>interface CachedToken &#123;<br>  accessToken: string;<br>  fetchedAtMs: number;<br>  refreshAtMs: number;<br>&#125;<p></p>
+<p>let cachedToken: CachedToken | undefined;</p>
+<p>async function getAzureStorageToken(env: Env): Promise&lt;string&gt; &#123;<br>  const now = Date.now();<br>  if (cachedToken &amp;&amp; now &lt; cachedToken.refreshAtMs) &#123;<br>    return cachedToken.accessToken;<br>  &#125;</p>
+<p>  const assertion = await env.AZURE_OIDC.getToken();<br>  const tokenUrl = <code>https://login.microsoftonline.com/$&amp;#123;env.AZURE_TENANT_ID&amp;#125;/oauth2/v2.0/token</code>;</p>
+<p>  const response = await fetch(tokenUrl, &#123;<br>    method: "POST",<br>    body: new URLSearchParams(&#123;<br>      client_id: env.AZURE_CLIENT_ID,<br>      scope: "<a target="_blank" rel="external nofollow noopener noreferrer" href="https://storage.azure.com/.default&quot;">https://storage.azure.com/.default&quot;</a>,<br>      grant_type: "client_credentials",<br>      client_assertion_type:<br>        "urn:ietf:params:oauth:client-assertion-type:jwt-bearer",<br>      client_assertion: assertion,<br>    &#125;),<br>    redirect: "manual",<br>  &#125;);</p>
+<p>  if (!response.ok) &#123;<br>    cachedToken = undefined;<br>    throw new Error(<br>      <code>Microsoft Entra ID token exchange failed ($&amp;#123;response.status&amp;#125;)</code>,<br>    );<br>  &#125;</p>
+<p>  const data = (await response.json()) as &#123;<br>    access_token?: unknown;<br>    expires_in?: unknown;<br>  &#125;;<br>  if (<br>    typeof data.access_token !== "string" ||<br>    !data.access_token ||<br>    typeof data.expires_in !== "number" ||<br>    !Number.isFinite(data.expires_in) ||<br>    data.expires_in &lt;= 0<br>  ) &#123;<br>    cachedToken = undefined;<br>    throw new Error("Invalid Microsoft Entra ID token response");<br>  &#125;</p>
+<p>  const lifetimeMs = data.expires_in * 1000;<br>  const refreshMarginMs = Math.min(5 * 60_000, Math.max(0, lifetimeMs / 3));</p>
+<p>  cachedToken = &#123;<br>    accessToken: data.access_token,<br>    fetchedAtMs: now,<br>    refreshAtMs: now + lifetimeMs - refreshMarginMs,<br>  &#125;;<br>  return cachedToken.accessToken;<br>&#125;</p>
+<p>export default &#123;<br>  async fetch(request: Request, env: Env): Promise&lt;Response&gt; &#123;<br>    const url = new URL(request.url);<br>    const allowedHost = <code>$&amp;#123;env.AZURE_STORAGE_ACCOUNT&amp;#125;.blob.core.windows.net</code>;</p>
+<pre><code>if (
+  url.protocol !== &quot;https:&quot; ||
+  url.hostname !== allowedHost ||
+  url.port !== &quot;&quot; ||
+  url.username !== &quot;&quot; ||
+  url.password !== &quot;&quot;
+) &amp;#123;
+  return new Response(&quot;Destination host not allowed&quot;, &amp;#123; status: 403 &amp;#125;);
+&amp;#125;
+
+const accessToken = await getAzureStorageToken(env);
+const headers = new Headers(request.headers);
+headers.set(&quot;Authorization&quot;, `Bearer $&amp;#123;accessToken&amp;#125;`);
+headers.set(&quot;x-ms-version&quot;, &quot;2024-11-04&quot;);
+
+const response = await fetch(url, &amp;#123;
+  method: request.method,
+  headers,
+  body:
+    request.method === &quot;GET&quot; || request.method === &quot;HEAD&quot;
+      ? undefined
+      : request.body,
+  redirect: &quot;manual&quot;,
+&amp;#125;);
+
+if (
+  response.status === 401 &amp;amp;&amp;amp;
+  cachedToken &amp;amp;&amp;amp;
+  Date.now() - cachedToken.fetchedAtMs &amp;gt;= 60_000
+) &amp;#123;
+  cachedToken = undefined;
+&amp;#125;
+
+return response;
+</code></pre>
+<p>  &#125;,<br>&#125; satisfies ExportedHandler&lt;Env&gt;;</p></code></pre><p>The gateway enforces the Blob Storage host allowlist, overwrites any caller-supplied <code>Authorization</code> header, blocks redirects with <code>redirect: "manual"</code>, and evicts cached tokens on <code>401</code> responses. It never returns the <code>env.AZURE_OIDC</code> binding or a raw token back to the caller.</p><p>Now configure a separate Worker, and bind it to the gateway:</p><pre><code class="language-typescript">// cloudflare.config.ts<br>import &#123; bindings, defineConfig &#125; from "cf/config";<br>import * as entrypoint from "./src/index.ts" with &#123; type: "cf-worker" &#125;;<p></p>
+<p>export default defineConfig(&#123;<br>  worker: &#123;<br>    name: "billing-app",<br>    entrypoint,<br>    compatibilityDate: "2026-12-07",<br>    env: &#123;<br>      AZURE_STORAGE: bindings.worker(&#123;<br>        worker: "azure-storage-gateway",<br>      &#125;),<br>    &#125;,<br>  &#125;,<br>&#125;);<br></p></code></pre><p>You can then call <code>env.AZURE_STORAGE.fetch()</code> from that application Worker — the same way you call a built-in <code>federated_credentials</code> binding:</p><pre><code class="language-typescript">// src/index.ts<br>export default &#123;<br>  async fetch(request: Request, env: Env): Promise&lt;Response&gt; &#123;<br>    const invoiceId = new URL(request.url).searchParams.get("id");<br>    if (!invoiceId || !/^[a-z0-9_-]&#123;1,64&#125;$/i.test(invoiceId)) &#123;<br>      return new Response("Invalid id parameter", &#123; status: 400 &#125;);<br>    &#125;<p></p>
+<pre><code>const blobResponse = await env.AZURE_STORAGE.fetch(
+  `https://acmeinvoices.blob.core.windows.net/invoices/$&amp;#123;invoiceId&amp;#125;.json`,
+);
+
+return new Response(blobResponse.body, &amp;#123;
+  status: blobResponse.status,
+  headers: &amp;#123; &quot;Content-Type&quot;: blobResponse.headers.get(&quot;Content-Type&quot;) ?? &quot;application/octet-stream&quot; &amp;#125;,
+&amp;#125;);
+</code></pre>
+<p>  &#125;,<br>&#125; satisfies ExportedHandler&lt;Env&gt;;<br></p></code></pre><p>Application teams get a drop-in <code>fetch()</code> binding with zero network overhead between Workers. Neither the OIDC JWT nor the exchanged Azure access token ever enters the application’s Worker, and your platform team enforces the host allowlist, token exchange, and audit logging in one place. You can even restrict callers to specific domain operations instead of HTTP requests, by exposing methods over <a target="_blank" rel="external nofollow noopener noreferrer" href="https://developers.cloudflare.com/workers/runtime-apis/bindings/service-bindings/rpc/"><span style="text-decoration:underline">Workers RPC</span></a>. And you can restrict who can view or edit the gateway Worker that handles the OIDC exchange, using <a target="_blank" rel="external nofollow noopener noreferrer" href="https://blog.cloudflare.com/workers-granular-authorization"><span style="text-decoration:underline">Worker-level access controls</span></a>.</p><h3>Why <code>federated_credentials</code> and <code>oidc_tokens</code> are separate bindings with separate issuers</h3><p>Cloudflare Workers implements two separate OIDC bindings on purpose:</p><ul><li><code>federated_credentials</code> exposes <code>fetch()</code>, and signs tokens with <code><a target="_blank" rel="external nofollow noopener noreferrer" href="https://oidc.cloudflare.com/accounts/&lt;ACCOUNT_ID&gt;/federated">https://oidc.cloudflare.com/accounts/&lt;ACCOUNT_ID&gt;/federated</a></code>.</li><li><code>oidc_tokens</code> exposes <code>getToken()</code>, and signs tokens with <code><a target="_blank" rel="external nofollow noopener noreferrer" href="https://oidc.cloudflare.com/accounts/&lt;ACCOUNT_ID">https://oidc.cloudflare.com/accounts/&lt;ACCOUNT_ID</a>&gt;</code>.</li></ul><p>Both issuers publish their own <code>/.well-known/openid-configuration</code> document pointing <code>jwks_uri</code> to your account’s JWKS.</p><p>This might sound like a boring implementation detail, but it is what allows your cloud trust policy to enforce non-extractability. For example, on the AWS side, you’d register only the <code>/federated</code> issuer as an IAM OIDC identity provider and reference it in your IAM role trust policy. This has the effect of requiring that <code>federated_credentials</code> must be used, and blocks the use of the raw <code>oidc_tokens</code> API, when calling AWS from your Worker. Whether that policy grants access to a specific Worker (by matching the sub claim) or to every Worker in your Cloudflare account, application developers deploying to that account can never see or accidentally leak the OIDC token or the short-lived STS credentials.</p><p>Consider what could happen if this weren’t the case, and your AWS IAM role trusted a single shared issuer for both bindings. Even if your production Worker used <code>federated_credentials</code>, if an attacker compromised a deploy token, they could add an <code>oidc_tokens</code> binding to the Worker, call <code>env.MY_TOKEN.getToken()</code>, exchange the JWT for raw STS credentials, and exfiltrate them outside Cloudflare — bypassing host allowlists, redirect blocks, and role-chaining restrictions.</p><h3>Test in Worker Previews without risking using production credentials</h3><p>When you’re iterating on a branch, you don’t want preview code accidentally assuming production IAM roles. <a target="_blank" rel="external nofollow noopener noreferrer" href="https://blog.cloudflare.com/worker-previews"><span style="text-decoration:underline">Worker Previews</span></a> give each branch an isolated, production-like deployment under the same Worker — and <code>federated_credentials</code> and <code>oidc_tokens</code> preserve that boundary at the identity layer.</p><p>First, Previews do not inherit production <code>federated_credentials</code> or <code>oidc_tokens</code> bindings. If you use <code>wrangler.jsonc</code>, configure Preview bindings under <code>previews.federated_credentials</code> or <code>previews.oidc_tokens</code>. In <code>cloudflare.config.ts</code>, use <code>isPreview</code> to select the staging role for Previews and the production role otherwise:</p><pre><code class="language-typescript">// cloudflare.config.ts<br>import &#123; bindings, defineConfig &#125; from "cf/config";<br>import * as entrypoint from "./src/index.ts" with &#123; type: "cf-worker" &#125;;<p></p>
+<p>export default defineConfig((&#123; isPreview &#125;) =&gt; (&#123;<br>  worker: &#123;<br>    name: "orders-worker",<br>    entrypoint,<br>    compatibilityDate: "2026-12-07",<br>    env: &#123;<br>      ORDERS_AWS: bindings.federatedCredential(&#123;<br>        provider: "aws",<br>        roleArn: isPreview<br>          ? "arn:aws:iam::123456789012:role/orders-worker-staging"<br>          : "arn:aws:iam::123456789012:role/orders-worker",<br>        region: "eu-west-1",<br>      &#125;),<br>    &#125;,<br>  &#125;,<br>&#125;));</p></code></pre><p>Second, Preview deployments receive a distinct cryptographic identity in every signed JWT: <code>sub</code> becomes <code>worker:&lt;WORKER_ID&gt;:preview:&lt;PREVIEW_ID&gt;</code>, <code>execution</code> is set to <code>"preview"</code>, and <code>preview_id</code> identifies the Preview. In your production role’s trust policy, use <code>StringEquals</code> to match <code>sub</code> to <code>worker:&lt;WORKER_ID&gt;</code> exactly. That excludes Preview tokens.</p><p>We’re also adding support for local development, via <a target="_blank" rel="external nofollow noopener noreferrer" href="https://developers.cloudflare.com/workers/local-development/#remote-bindings"><span style="text-decoration:underline">remote bindings</span></a>. Once you’ve deployed your Worker at least once, you’ll be able to run your code locally while Cloudflare signs tokens with a distinct subject: <code>worker:&lt;WORKER_ID&gt;:dev</code>.</p><p>Point the binding at a test role that trusts that exact subject, then set <code>dev: &#123; remote: true &#125;</code> on the binding in <code>cloudflare.config.ts</code> or <code>remote: true</code> in <code>wrangler.jsonc</code>. Both your Preview and production policies will reject these tokens — only your test policy will accept them. This lets you make requests to services that support OIDC from local development machines or agent sandboxes.</p><h2>Built for the post-quantum transition</h2><p>We recently accelerated our timeline to make Cloudflare fully post-quantum by the end of 2027 under <a target="_blank" rel="external nofollow noopener noreferrer" href="https://blog.cloudflare.com/project-quantum-leap/"><span style="text-decoration:underline">Project Quantum Leap</span></a>, including post-quantum JWT support across our interfaces by the end of Q2 2027.</p><p>Today, OIDC bindings sign and advertise tokens with classical <code>ES256</code> or <code>RS256</code> signatures. If a quantum computer or cryptographic advance were to compromise those algorithms, an attacker could forge valid tokens and assume cloud roles. Defending against that risk means moving to post-quantum signature algorithms like <code>ML-DSA</code> (<a target="_blank" rel="external nofollow noopener noreferrer" href="https://www.rfc-editor.org/info/rfc9964"><span style="text-decoration:underline">RFC 9964</span></a>).</p><p>Upgrading workload identity across a fleet of services usually means updating signing code, key management, and auth libraries in every repository. With federated credential bindings, Cloudflare manages token signing, key rotation, JWKS publication, and provider token exchange for you. Cloudflare still needs to add post-quantum issuance and key discovery to Workers OIDC, and major cloud and AI providers do not yet verify ML-DSA OIDC tokens. As we and those providers ship support, Cloudflare can roll out post-quantum signing without you rewriting application code or updating auth libraries.</p><h2>Get started</h2><p>The <code>federated_credentials</code> and <code>oidc_tokens </code>bindings are in open beta. The Cloudflare developer docs include step-by-step guides for configuring each provider — AWS IAM, Google Cloud, Anthropic, and OpenAI — with trust policy examples and SDK setup. Start with the <a target="_blank" rel="external nofollow noopener noreferrer" href="https://developers.cloudflare.com/workers/configuration/federated-credentials/"><span style="text-decoration:underline">federated credentials documentation</span></a>  to begin connecting to external services without static credentials.</p><p>We’d love to hear which providers you want us to add built-in support for next. Tell us on X, and follow <a target="_blank" rel="external nofollow noopener noreferrer" href="https://x.com/CloudflareDev"><span style="text-decoration:underline">@cloudflaredev</span></a>. We want to do everything possible to let developers building on Cloudflare replace the need for static API keys.</p><h6></h6><p></p><p></p>
+</div>
+
+<div>
+<div class="tag-plugin link dis-select"><a class="link-card plain" title="You can't leak an OIDC token your Worker never sees: OIDC bindings for Workers" href="https://blog.cloudflare.com/oidc-workers-bindings/" target="_blank" rel="external nofollow noopener noreferrer"><div class="left"><span class="title">You can't leak an OIDC token your Worker never sees: OIDC bindings for Workers</span><span class="desc fs12">https://blog.cloudflare.com/oidc-workers-bindings/</span></div><div class="right"><div class="lazy img" data-bg="https://static.mhuig.top/gh/cdn-x/placeholder@1.0.1/link/8f277b4ee0ecd.svg"></div></div></a></div>
+</div>
+
+
+
+<div class="article-footer reveal fs14"><section id="license"><div class="header"><span>许可协议</span></div><div class="body"><p>本文采用 <a target="_blank" rel="external nofollow noopener noreferrer" href="https://github.com/me-shaon/GLWTPL/blob/master/translations/LICENSE_zh-CN">GLWT（Good Luck With That，祝你好运）公共许可证</a> 许可协议。</p>
+</div></section></div>
+
+</article>
+
+<div class="related-wrap reveal" id="read-next"><section class="header cap theme"><span>接下来阅读</span></section><section class="body fs14"><a id="next" href="/rss/15ef3542.html">豆包App图标更新！网友调侃：豆包已整容<span class="note">较早</span></a><div class="line"></div><a id="prev" href="/rss/6248d931.html">So Much Crawling Goes to Waste. We Looked at How to Make It Smarter.<span class="note">较新</span></a></section></div>
+
+
+<div class="related-wrap reveal" id="related-posts">
+    <section class="header">
+      <div class="title cap theme">您可能感兴趣的文章</div>
+    </section>
+    <section class="body">
+    <div class="related-posts"><a class="item" href="/rss/391f0510.html" title="A Year in Milliseconds: 2026 Radar Year in Review"><div class="img"><img class="lazy" src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAABGdBTUEAALGPC/xhBQAAADhlWElmTU0AKgAAAAgAAYdpAAQAAAABAAAAGgAAAAAAAqACAAQAAAABAAAAAaADAAQAAAABAAAAAQAAAADa6r/EAAAAC0lEQVQIHWNgAAIAAAUAAY27m/MAAAAASUVORK5CYII=" data-src="https://picsum.photos/400/300?random=5869"></div><span class="title">A Year in Milliseconds: 2026 Radar Year in Review</span></a><a class="item" href="/rss/d7f1c5d9.html" title="Ahead of the Deadline: How Cloudflare Is Upgrading Your Domain's Cryptography"><div class="img"><img class="lazy" src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAABGdBTUEAALGPC/xhBQAAADhlWElmTU0AKgAAAAgAAYdpAAQAAAABAAAAGgAAAAAAAqACAAQAAAABAAAAAaADAAQAAAABAAAAAQAAAADa6r/EAAAAC0lEQVQIHWNgAAIAAAUAAY27m/MAAAAASUVORK5CYII=" data-src="https://picsum.photos/400/300?random=6957"></div><span class="title">Ahead of the Deadline: How Cloudflare Is Upgrading Your Domain's Cryptography</span></a><a class="item" href="/rss/fcaa3e85.html" title="Building for the Next Era: Updates to Cloudflare’s Privacy Policy and Subscription Agreements"><div class="img"><img class="lazy" src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAABGdBTUEAALGPC/xhBQAAADhlWElmTU0AKgAAAAgAAYdpAAQAAAABAAAAGgAAAAAAAqACAAQAAAABAAAAAaADAAQAAAABAAAAAQAAAADa6r/EAAAAC0lEQVQIHWNgAAIAAAUAAY27m/MAAAAASUVORK5CYII=" data-src="https://picsum.photos/400/300?random=7780"></div><span class="title">Building for the Next Era: Updates to Cloudflare’s Privacy Policy and Subscription Agreements</span></a><a class="item" href="/rss/9fbc5dff.html" title="Beyond Prefill-Decode: Scaling Open-Weight Multimodal LLMs With TEPD Disaggregation"><div class="img"><img class="lazy" src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAABGdBTUEAALGPC/xhBQAAADhlWElmTU0AKgAAAAgAAYdpAAQAAAABAAAAGgAAAAAAAqACAAQAAAABAAAAAaADAAQAAAABAAAAAQAAAADa6r/EAAAAC0lEQVQIHWNgAAIAAAUAAY27m/MAAAAASUVORK5CYII=" data-src="https://picsum.photos/400/300?random=8916"></div><span class="title">Beyond Prefill-Decode: Scaling Open-Weight Multimodal LLMs With TEPD Disaggregation</span></a><a class="item" href="/rss/9ee9287c.html" title="How We Built UDP Flood Protection for Cloudflare Realtime"><div class="img"><img class="lazy" src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAABGdBTUEAALGPC/xhBQAAADhlWElmTU0AKgAAAAgAAYdpAAQAAAABAAAAGgAAAAAAAqACAAQAAAABAAAAAaADAAQAAAABAAAAAQAAAADa6r/EAAAAC0lEQVQIHWNgAAIAAAUAAY27m/MAAAAASUVORK5CYII=" data-src="https://picsum.photos/400/300?random=3146"></div><span class="title">How We Built UDP Flood Protection for Cloudflare Realtime</span></a><a class="item" href="/rss/e06a639c.html" title="Introducing Autonomous WAF: The Attack Is in the Pattern"><div class="img"><img class="lazy" src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAABGdBTUEAALGPC/xhBQAAADhlWElmTU0AKgAAAAgAAYdpAAQAAAABAAAAGgAAAAAAAqACAAQAAAABAAAAAaADAAQAAAABAAAAAQAAAADa6r/EAAAAC0lEQVQIHWNgAAIAAAUAAY27m/MAAAAASUVORK5CYII=" data-src="https://picsum.photos/400/300?random=1455"></div><span class="title">Introducing Autonomous WAF: The Attack Is in the Pattern</span></a><a class="item" href="/rss/c90cf933.html" title="Introducing Cloud Workload Security: A Policy Check Before Cloud Changes"><div class="img"><img class="lazy" src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAABGdBTUEAALGPC/xhBQAAADhlWElmTU0AKgAAAAgAAYdpAAQAAAABAAAAGgAAAAAAAqACAAQAAAABAAAAAaADAAQAAAABAAAAAQAAAADa6r/EAAAAC0lEQVQIHWNgAAIAAAUAAY27m/MAAAAASUVORK5CYII=" data-src="https://picsum.photos/400/300?random=8009"></div><span class="title">Introducing Cloud Workload Security: A Policy Check Before Cloud Changes</span></a><a class="item" href="/rss/f034a09.html" title="Introducing Global Rate Limiting"><div class="img"><img class="lazy" src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAABGdBTUEAALGPC/xhBQAAADhlWElmTU0AKgAAAAgAAYdpAAQAAAABAAAAGgAAAAAAAqACAAQAAAABAAAAAaADAAQAAAABAAAAAQAAAADa6r/EAAAAC0lEQVQIHWNgAAIAAAUAAY27m/MAAAAASUVORK5CYII=" data-src="https://picsum.photos/400/300?random=3322"></div><span class="title">Introducing Global Rate Limiting</span></a><a class="item" href="/rss/b4ed0935.html" title="Lessons From the Front Lines: Defending Against AI-Powered Cyber Attacks"><div class="img"><img class="lazy" src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAABGdBTUEAALGPC/xhBQAAADhlWElmTU0AKgAAAAgAAYdpAAQAAAABAAAAGgAAAAAAAqACAAQAAAABAAAAAaADAAQAAAABAAAAAQAAAADa6r/EAAAAC0lEQVQIHWNgAAIAAAUAAY27m/MAAAAASUVORK5CYII=" data-src="https://picsum.photos/400/300?random=975"></div><span class="title">Lessons From the Front Lines: Defending Against AI-Powered Cyber Attacks</span></a><a class="item" href="/rss/a951fdf5.html" title="Observing BGP During an RPKI Outage"><div class="img"><img class="lazy" src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAABGdBTUEAALGPC/xhBQAAADhlWElmTU0AKgAAAAgAAYdpAAQAAAABAAAAGgAAAAAAAqACAAQAAAABAAAAAaADAAQAAAABAAAAAQAAAADa6r/EAAAAC0lEQVQIHWNgAAIAAAUAAY27m/MAAAAASUVORK5CYII=" data-src="https://picsum.photos/400/300?random=8218"></div><span class="title">Observing BGP During an RPKI Outage</span></a><a class="item" href="/rss/61944286.html" title="Programmable Flow Protection Is Now Generally Available"><div class="img"><img class="lazy" src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAABGdBTUEAALGPC/xhBQAAADhlWElmTU0AKgAAAAgAAYdpAAQAAAABAAAAGgAAAAAAAqACAAQAAAABAAAAAaADAAQAAAABAAAAAQAAAADa6r/EAAAAC0lEQVQIHWNgAAIAAAUAAY27m/MAAAAASUVORK5CYII=" data-src="https://picsum.photos/400/300?random=8747"></div><span class="title">Programmable Flow Protection Is Now Generally Available</span></a><a class="item" href="/rss/be50d0fa.html" title="Open-Sourcing Infire: Lessons From Building an Inference Engine in Rust"><div class="img"><img class="lazy" src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAABGdBTUEAALGPC/xhBQAAADhlWElmTU0AKgAAAAgAAYdpAAQAAAABAAAAGgAAAAAAAqACAAQAAAABAAAAAaADAAQAAAABAAAAAQAAAADa6r/EAAAAC0lEQVQIHWNgAAIAAAUAAY27m/MAAAAASUVORK5CYII=" data-src="https://picsum.photos/400/300?random=8186"></div><span class="title">Open-Sourcing Infire: Lessons From Building an Inference Engine in Rust</span></a><a class="item" href="/rss/6248d931.html" title="So Much Crawling Goes to Waste. We Looked at How to Make It Smarter."><div class="img"><img class="lazy" src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAABGdBTUEAALGPC/xhBQAAADhlWElmTU0AKgAAAAgAAYdpAAQAAAABAAAAGgAAAAAAAqACAAQAAAABAAAAAaADAAQAAAABAAAAAQAAAADa6r/EAAAAC0lEQVQIHWNgAAIAAAUAAY27m/MAAAAASUVORK5CYII=" data-src="https://picsum.photos/400/300?random=3305"></div><span class="title">So Much Crawling Goes to Waste. We Looked at How to Make It Smarter.</span></a><a class="item" href="/rss/2f1a4a9b.html" title="What We Learned From Scaling Git to 40 Million Repos in 3 Months"><div class="img"><img class="lazy" src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAABGdBTUEAALGPC/xhBQAAADhlWElmTU0AKgAAAAgAAYdpAAQAAAABAAAAGgAAAAAAAqACAAQAAAABAAAAAaADAAQAAAABAAAAAQAAAADa6r/EAAAAC0lEQVQIHWNgAAIAAAUAAY27m/MAAAAASUVORK5CYII=" data-src="https://picsum.photos/400/300?random=3543"></div><span class="title">What We Learned From Scaling Git to 40 Million Repos in 3 Months</span></a></div></section></div>
+
+
+
+
+
+      
+<footer class="page-footer reveal fs12"><hr><div class="sitemap"><div class="sitemap-group"><span class="fs14">RSS</span><a href="/">近期</a><a href="/categories/">分类</a><a href="/tags/">标签</a><a href="/archives/">归档</a></div><div class="sitemap-group"><span class="fs14">Support</span><a target="_blank" rel="noopener" href="https://blog.mhuig.top/">博客</a><a target="_blank" rel="noopener" href="https://ssl.mhuig.top/">SSL Status</a><a target="_blank" rel="external nofollow noopener noreferrer" href="https://mhuig.instatus.com/">Status Monitors</a></div><div class="sitemap-group"><span class="fs14">社交</span><a target="_blank" rel="noopener" href="https://blog.mhuig.top/pages/friends/">友链</a><a target="_blank" rel="noopener" href="https://blog.mhuig.top/pages/about/">留言板</a></div><div class="sitemap-group"><span class="fs14">更多</span><a target="_blank" rel="noopener" href="https://mhuig.top/">关于我</a><a target="_blank" rel="external nofollow noopener noreferrer" href="https://github.com/MHuiG">GitHub</a><a href="/contact/">Contact</a><a href="/privacy-policy/">隐私政策</a></div></div><div class="text"><p>本站由 <a target="_blank" rel="noopener" href="https://mhuig.top/">MHuiG</a> 使用 <a target="_blank" rel="external nofollow noopener noreferrer" href="https://github.com/xaoxuu/hexo-theme-stellar">Stellar</a> 主题创建，您可以在 <a target="_blank" rel="external nofollow noopener noreferrer" href="https://github.com/MHG-LAB/RSSBOX">GitHub</a> 找到本站源码<br>本博客所有文章除特别声明外，均采用 <a target="_blank" rel="external nofollow noopener noreferrer" href="https://github.com/me-shaon/GLWTPL/blob/master/translations/LICENSE_zh-CN">GLWT（Good Luck With That，祝你好运）公共许可证</a> 许可协议，转载请注明出处。</p>
+</div></footer>
+
+      <div class="float-panel mobile-only blur" style="display:none">
+  <button type="button" class="sidebar-toggle mobile" onclick="sidebar.toggle()">
+    <svg class="icon" style="width: 1em; height: 1em;vertical-align: middle;fill: currentColor;overflow: hidden;" viewbox="0 0 1024 1024" version="1.1" xmlns="http://www.w3.org/2000/svg" p-id="15301"><path d="M566.407 808.3c26.9-0.1 49.3-20.8 51.6-47.6-1.9-27.7-23.9-49.7-51.6-51.6h-412.6c-28.2-1.4-52.6 19.5-55.5 47.6 2.3 26.8 24.6 47.5 51.6 47.6h416.5v4z m309.3-249.9c26.9-0.1 49.3-20.8 51.6-47.6-2.2-26.8-24.6-47.5-51.6-47.6h-721.9c-27.7-2.8-52.5 17.4-55.3 45.1-0.1 0.8-0.1 1.7-0.2 2.5 0.9 27.2 23.6 48.5 50.7 47.6H875.707z m-103.1-245.9c26.9-0.1 49.3-20.8 51.6-47.6-0.4-28.3-23.2-51.1-51.5-51.6h-618.9c-29.5-1.1-54.3 21.9-55.5 51.4v0.2c1.4 27.8 25.2 49.2 53 47.8 0.8 0 1.7-0.1 2.5-0.2h618.8z" p-id="15302"/><path d="M566.407 808.3c26.9-0.1 49.3-20.8 51.6-47.6-1.9-27.7-23.9-49.7-51.6-51.6h-412.6c-28.2-1.4-52.6 19.5-55.5 47.6 1.9 27.7 23.9 49.7 51.6 51.6h416.5z m309.3-249.9c26.9-0.1 49.3-20.8 51.6-47.6-2.2-26.8-24.6-47.5-51.6-47.6h-721.9c-27.7-2.8-52.5 17.4-55.3 45.1-0.1 0.8-0.1 1.7-0.2 2.5 0.9 27.2 23.6 48.5 50.7 47.6H875.707z m-103.1-245.9c26.9-0.1 49.3-20.8 51.6-47.6-0.4-28.3-23.2-51.1-51.5-51.6h-618.9c-29.5-1.1-54.3 21.9-55.5 51.4v0.2c1.4 27.8 25.2 49.2 53 47.8 0.8 0 1.7-0.1 2.5-0.2h618.8z" p-id="15303"/></svg>
+  </button>
+</div>
+
+    </div>
+  </div>
+  <div class="scripts">
+    <script type="text/javascript">
+  stellar = {
+    // 懒加载 css https://github.com/filamentgroup/loadCSS
+    loadCSS: (href, before, media, attributes) => {
+      var doc = window.document;
+      var ss = doc.createElement("link");
+      var ref;
+      if (before) {
+        ref = before;
+      } else {
+        var refs = (doc.body || doc.getElementsByTagName("head")[0]).childNodes;
+        ref = refs[refs.length - 1];
+      }
+      var sheets = doc.styleSheets;
+      if (attributes) {
+        for (var attributeName in attributes) {
+          if (attributes.hasOwnProperty(attributeName)) {
+            ss.setAttribute(attributeName, attributes[attributeName]);
+          }
+        }
+      }
+      ss.rel = "stylesheet";
+      ss.href = href;
+      ss.media = "only x";
+      function ready(cb) {
+        if (doc.body) {
+          return cb();
+        }
+        setTimeout(function () {
+          ready(cb);
+        });
+      }
+      ready(function () {
+        ref.parentNode.insertBefore(ss, before ? ref : ref.nextSibling);
+      });
+      var onloadcssdefined = function (cb) {
+        var resolvedHref = ss.href;
+        var i = sheets.length;
+        while (i--) {
+          if (sheets[i].href === resolvedHref) {
+            return cb();
+          }
+        }
+        setTimeout(function () {
+          onloadcssdefined(cb);
+        });
+      };
+      function loadCB() {
+        if (ss.addEventListener) {
+          ss.removeEventListener("load", loadCB);
+        }
+        ss.media = media || "all";
+      }
+      if (ss.addEventListener) {
+        ss.addEventListener("load", loadCB);
+      }
+      ss.onloadcssdefined = onloadcssdefined;
+      onloadcssdefined(loadCB);
+      return ss;
+    },
+
+    // 从 butterfly 和 volantis 获得灵感
+    loadScript: (src, opt) => new Promise((resolve, reject) => {
+      var script = document.createElement('script');
+      script.src = src;
+      if (opt) {
+        for (let key of Object.keys(opt)) {
+          script[key] = opt[key]
+        }
+      } else {
+        // 默认异步，如果需要同步，第二个参数传入 {} 即可
+        script.async = true
+      }
+      script.onerror = reject
+      script.onload = script.onreadystatechange = function() {
+        const loadState = this.readyState
+        if (loadState && loadState !== 'loaded' && loadState !== 'complete') return
+        script.onload = script.onreadystatechange = null
+        resolve()
+      }
+      document.head.appendChild(script)
+    }),
+
+    // https://github.com/jerryc127/hexo-theme-butterfly
+    jQuery: (fn) => {
+      if (typeof jQuery === 'undefined') {
+        stellar.loadScript(stellar.plugins.jQuery).then(fn)
+      } else {
+        fn()
+      }
+    }
+  };
+  stellar.github = 'https://github.com/xaoxuu/hexo-theme-stellar/tree/1.9.0';
+  stellar.config = {
+    date_suffix: {
+      just: '刚刚',
+      min: '分钟前',
+      hour: '小时前',
+      day: '天前',
+      month: '个月前',
+    },
+  };
+
+  // required plugins (only load if needs)
+  stellar.plugins = {
+    jQuery: 'https://static.mhuig.top/npm/jquery@3.5.1/dist/jquery.min.js',
+    sitesjs: '/js/plugins/sites.js',
+    friendsjs: '/js/plugins/friends.js',
+  };
+
+  // optional plugins
+  if ('true' == 'true') {
+    stellar.plugins.lazyload = Object.assign({"enable":true,"js":"https://static.mhuig.top/npm/vanilla-lazyload@17.3.1/dist/lazyload.min.js","transition":"blur"});
+  }
+  if ('true' == 'true') {
+    stellar.plugins.swiper = Object.assign({"enable":true,"css":"https://unpkg.com/swiper@6/swiper-bundle.min.css","js":"https://unpkg.com/swiper@6/swiper-bundle.min.js"});
+  }
+  if ('' == 'true') {
+    stellar.plugins.scrollreveal = Object.assign({"enable":null,"js":"https://static.mhuig.top/npm/scrollreveal@4.0.9/dist/scrollreveal.min.js","distance":"8px","duration":500,"interval":100,"scale":1});
+  }
+  if ('true' == 'true') {
+    stellar.plugins.preload = Object.assign({"enable":true,"service":"flying_pages","instant_page":"https://static.mhuig.top/gh/volantis-x/cdn-volantis@4.1.2/js/instant_page.js","flying_pages":"https://static.mhuig.top/gh/gijo-varghese/flying-pages@2.1.2/flying-pages.min.js"});
+  }
+  if ('true' == 'true') {
+    stellar.plugins.fancybox = Object.assign({"enable":true,"js":"https://static.mhuig.top/npm/@fancyapps/ui@4.0/dist/fancybox.umd.js","css":"https://static.mhuig.top/npm/@fancyapps/ui@4.0/dist/fancybox.css","selector":".swiper-slide img,article.content img"});
+  }
+  if ('false' == 'true') {
+    stellar.plugins.heti = Object.assign({"enable":false,"css":"https://unpkg.com/heti/umd/heti.min.css","js":"https://unpkg.com/heti/umd/heti-addon.min.js"});
+  }
+</script>
+
+<!-- required -->
+
+  
+<script src="/js/main.js" async></script>
+
+
+
+<!-- optional -->
+
+
+
+<!-- inject -->
+
+
+  </div>
+</body>
+</html>

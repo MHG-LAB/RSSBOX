@@ -1,0 +1,285 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+
+<head>
+  <meta name="generator" content="Hexo 6.3.0">
+  <meta charset="utf-8">
+  
+
+  <meta http-equiv="x-dns-prefetch-control" content="on">
+  <link rel="dns-prefetch" href="https://fastly.jsdelivr.net">
+  <link rel="preconnect" href="https://fastly.jsdelivr.net" crossorigin>
+  <link rel="dns-prefetch" href="//unpkg.com">
+
+  <meta name="renderer" content="webkit">
+  <meta name="force-rendering" content="webkit">
+  <meta http-equiv="X-UA-Compatible" content="IE=Edge,chrome=1">
+  <meta name="HandheldFriendly" content="True">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
+  <meta name="theme-color" content="#f8f8f8">
+  <title>Beyond Prefill-Decode: Scaling Open-Weight Multimodal LLMs With TEPD Disaggregation - RSSBOX</title>
+
+  
+    <meta name="description" content="Cloudflare Workers AI hosts serverless endpoints for frontier open-weight large language models (LLMs), including GLM 5.3, Inkling 2 Small, Gemma 4 26B, and DeepSeek-V4.1-Flash-1214, among others. We">
+<meta property="og:type" content="article">
+<meta property="og:title" content="Beyond Prefill-Decode: Scaling Open-Weight Multimodal LLMs With TEPD Disaggregation">
+<meta property="og:url" content="https://rssbox.mhuig.top/rss/9fbc5dff.html">
+<meta property="og:site_name" content="RSSBOX">
+<meta property="og:description" content="Cloudflare Workers AI hosts serverless endpoints for frontier open-weight large language models (LLMs), including GLM 5.3, Inkling 2 Small, Gemma 4 26B, and DeepSeek-V4.1-Flash-1214, among others. We">
+<meta property="og:locale" content="zh_CN">
+<meta property="article:published_time" content="2026-12-23T20:11:04.000Z">
+<meta property="article:modified_time" content="2026-12-23T20:11:04.000Z">
+<meta property="article:author" content="MHuiG">
+<meta property="article:tag" content="These Blogs">
+<meta property="article:tag" content="Cloudflare">
+<meta name="twitter:card" content="summary_large_image">
+  
+  
+
+  <!-- feed -->
+  
+    <link rel="alternate" href="/atom.xml" title="RSSBOX" type="application/atom+xml">
+  
+
+  
+    
+<link rel="stylesheet" href="/css/main.css">
+
+  
+
+  
+
+  
+
+  
+
+
+  
+</head>
+
+<body>
+  
+
+
+
+
+  <div class="l_body" id="start">
+    <aside class="l_left" layout="post">
+    
+
+
+<header class="header">
+
+<div class="logo-wrap"><a class="avatar" target="_blank" rel="noopener" href="https://mhuig.top/"><div class="bg" style="opacity:0;background-image:url(https://static.mhuig.top/gh/cdn-x/placeholder@1.0.2/avatar/round/rainbow64@3x.webp);"></div><img no-lazy class="avatar" src="/avatar.png" onerror="javascript:this.classList.add('error');this.src='https://static.mhuig.top/gh/cdn-x/placeholder@1.0.1/image/2659360.svg';"></a><a class="title" href="/"><div class="main">RSSBOX</div><div class="sub normal cap">MHuiGのRSS订阅</div><div class="sub hover cap" style="opacity:0">rssbox.mhuig.top</div></a></div>
+<nav class="menu dis-select"><a class="nav-item active" href="/">RSS</a><a class="nav-item" target="_blank" rel="noopener" href="https://blog.mhuig.top/">博客</a><a class="nav-item" target="_blank" rel="noopener" href="https://mhuig.top/">关于</a></nav></header>
+
+<div class="widgets">
+
+<div class="widget-wrap single" id="toc"><div class="widget-header cap dis-select"><span class="name">本文目录</span></div><div class="widget-body fs14"><div class="doc-tree active"><ol class="toc"><li class="toc-item toc-level-2"><a class="toc-link"><span class="toc-text">Understanding tokenization and encoding</span></a><ol class="toc-child"><li class="toc-item toc-level-3"><a class="toc-link"><span class="toc-text">Caching opportunities</span></a></li><li class="toc-item toc-level-3"><a class="toc-link"><span class="toc-text">The challenges of monolithic inference</span></a></li></ol></li><li class="toc-item toc-level-2"><a class="toc-link"><span class="toc-text">Enabling disaggregated tokenization and encoding</span></a><ol class="toc-child"><li class="toc-item toc-level-3"><a class="toc-link"><span class="toc-text">KV cache-aware routing</span></a></li><li class="toc-item toc-level-3"><a class="toc-link"><span class="toc-text">Improving disaggregated vision encoding</span></a></li><li class="toc-item toc-level-3"><a class="toc-link"><span class="toc-text">Managing the encoder transfer buffer</span></a></li></ol></li><li class="toc-item toc-level-2"><a class="toc-link"><span class="toc-text">Results</span></a><ol class="toc-child"><li class="toc-item toc-level-3"><a class="toc-link"><span class="toc-text">Tokenizer disaggregation</span></a></li><li class="toc-item toc-level-3"><a class="toc-link"><span class="toc-text">Encoder disaggregation</span></a></li><li class="toc-item toc-level-3"><a class="toc-link"><span class="toc-text">KV cache-aware routing results</span></a></li></ol></li><li class="toc-item toc-level-2"><a class="toc-link"><span class="toc-text">TEPD in production</span></a></li><li class="toc-item toc-level-2"><a class="toc-link"><span class="toc-text">What’s next</span></a></li></ol></div></div></div>
+
+
+</div>
+<footer class="footer dis-select"><div class="social-wrap"><a class="social" href="https://github.com/MHuiG" target="_blank" rel="external nofollow noopener noreferrer"><img class="lazy" src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAABGdBTUEAALGPC/xhBQAAADhlWElmTU0AKgAAAAgAAYdpAAQAAAABAAAAGgAAAAAAAqACAAQAAAABAAAAAaADAAQAAAABAAAAAQAAAADa6r/EAAAAC0lEQVQIHWNgAAIAAAUAAY27m/MAAAAASUVORK5CYII=" data-src="https://static.mhuig.top/gh/cdn-x/placeholder@1.0.3/social/08a41b181ce68.svg"></a><a class="social" href="https://music.163.com/#/user/home?id=63035382" target="_blank" rel="external nofollow noopener noreferrer"><img class="lazy" src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAABGdBTUEAALGPC/xhBQAAADhlWElmTU0AKgAAAAgAAYdpAAQAAAABAAAAGgAAAAAAAqACAAQAAAABAAAAAaADAAQAAAABAAAAAQAAAADa6r/EAAAAC0lEQVQIHWNgAAIAAAUAAY27m/MAAAAASUVORK5CYII=" data-src="https://static.mhuig.top/gh/cdn-x/placeholder@1.0.3/social/3845874.svg"></a><a class="social" href="/contact/" rel="noopener noreferrer"><img class="lazy" src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAABGdBTUEAALGPC/xhBQAAADhlWElmTU0AKgAAAAgAAYdpAAQAAAABAAAAGgAAAAAAAqACAAQAAAABAAAAAaADAAQAAAABAAAAAQAAAADa6r/EAAAAC0lEQVQIHWNgAAIAAAUAAY27m/MAAAAASUVORK5CYII=" data-src="https://static.mhuig.top/gh/cdn-x/placeholder@1.0.3/social/a1b00e20f425d.svg"></a></div></footer>
+
+    </aside>
+    <div class="l_main">
+      
+
+      
+
+
+<div class="bread-nav fs12"><div id="breadcrumb"><a class="cap breadcrumb" href="/">主页</a><span class="sep"></span><a class="cap breadcrumb" href="/">文章</a><span class="sep"></span><a class="cap breadcrumb-link" href="/categories/these-blogs/">These Blogs</a> <span class="sep"></span> <a class="cap breadcrumb-link" href="/categories/these-blogs/cloudflare/">Cloudflare</a></div><div id="post-meta">发布于&nbsp;<time datetime="2026-12-23T20:11:04.000Z">2026-12-24</time></div></div>
+
+<article class="content md post">
+<h1 class="article-title"><span>Beyond Prefill-Decode: Scaling Open-Weight Multimodal LLMs With TEPD Disaggregation</span></h1>
+<div>
+<p>Cloudflare Workers AI hosts serverless endpoints for frontier open-weight large language models (LLMs), including GLM 5.3, Inkling 2 Small, Gemma 4 26B, and DeepSeek-V4.1-Flash-1214, among others. We previously discussed how we <a target="_blank" rel="external nofollow noopener noreferrer" href="https://blog.cloudflare.com/workers-ai-large-models/"><span style="text-decoration:underline">efficiently serve frontier LLMs</span></a> using <a target="_blank" rel="external nofollow noopener noreferrer" href="https://blog.cloudflare.com/high-performance-llms/#prefill-decode-pd-disaggregation"><span style="text-decoration:underline">prefill-decode (PD) disaggregation</span></a>, which allows us to independently scale compute-bound prefill and memory-bound decode based on real-time traffic patterns.</p><p>The full inference pipeline, however, has additional stages beyond prefill and decode: before prefill can begin, the input must be converted into tokens. This typically happens on the CPU and can contribute significantly to time to first token (TTFT), particularly when large requests compete for tokenization resources. Furthermore, as frontier models increasingly support multimodal inputs natively, such as Inkling 2 Small, Gemma 4, DeepSeek-V4.1-Flash-1214, and GLM 5.4, serving them at scale introduces additional challenges. Multimodal input preprocessing and vision encoders compete with the language model for GPU resources, reducing the memory available for KV cache and potentially causing out-of-memory errors when processing large inputs.</p><p>To address these challenges, we separated tokenization and vision encoding into independently scalable services, a serving architecture we call <strong>tokenize-encode-prefill-decode (TEPD) disaggregation</strong>. We will apply this architecture to all models on our service, and initially implemented and benchmarked it on our DeepSeek-V4.1-Flash-1214 deployment. We describe our findings for that model in more detail below. Our tokenizer service runs entirely on CPUs, while just four single-GPU encoder replicas support our entire production deployment.</p><p>By decoupling these stages across different pods, we’re able to efficiently process requests in parallel and scale each pool independently to match traffic. This architecture also enables precise KV cache-aware routing without session affinity hints and allows us to skip redundant image preprocessing and vision encoding on cached requests.</p><p>TEPD disaggregation resulted in significant performance gains: in production, we reduced p95 TTFT by <strong>51.9%</strong> while serving <strong>24.2% more prompt tokens per second</strong>. In this post, we'll explain how we built this architecture and share our benchmarks and production results.</p><h2>Understanding tokenization and encoding</h2><p>When you send an API request containing text and images, the model can’t process those inputs directly: they first need to be converted into numerical representations that the model can understand, referred to as embeddings.</p><!-- unsupported block: image --><p>We start by formatting the messages, tool definitions, and other request parameters into a single text prompt using the model’s chat template. A tokenizer then breaks the text into smaller units called <strong>tokens</strong>, which can represent words, parts of words, or individual characters, with each token assigned a corresponding numerical ID; each image is represented by a special placeholder that identifies its position in the prompt.</p><p>Images require additional processing to produce embeddings. An image processor resizes and normalizes each image into a consistent tensor format, and determines how many token positions in the model’s context to reserve for it based on its resolution. A vision encoder running on a GPU then converts the processed image into a sequence of <strong>embeddings</strong>. </p><p>For each text token, the language model looks up a corresponding embedding learned during training. Meanwhile, the vision encoder processes the raw image directly to generate embeddings. Both produce vectors of the same dimensionality, allowing us to insert the vision embeddings into their reserved positions and form a single sequence representing the entire request.</p><p>During prefill, the model uses a mechanism called attention to determine how different parts of the input relate to one another. Along the way, it computes and stores intermediate representations called keys and values in the <strong>key-value (KV) cache</strong>. During decode, the model reuses these representations to compute attention for each new token without reprocessing the entire prompt.</p><h3>Caching opportunities</h3><p>Imagine uploading a chart and asking a series of questions about it. Each subsequent request includes the original chart and the growing conversation history. Ideally, we would only need to process the new messages.</p><p>There are three opportunities to reuse previous work:</p><ul><li><strong>Image metadata cache:</strong> Avoids resizing and normalizing the same image again.</li><li><strong>Image embeddings cache:</strong> Avoids running the image through the vision encoder again.</li><li><strong>KV cache:</strong> Avoids repeating prefill computation for the portion of the conversation we’ve already processed.</li></ul><p>At Cloudflare, we use Mooncake to share KV cache across prefill pods. However, the image processor and vision encoder caches are local to individual pods. Before our changes, a request routed to a different pod could incur the cost of preprocessing and encoding an image again, even when the corresponding conversation history was available in the distributed KV cache. For requests containing many large images, this redundant work could significantly increase the TTFT.</p><h3>The challenges of monolithic inference</h3><p>Caching helps us avoid repeating work, but running tokenization, encoding, and prefill on the same pod introduces several other challenges:</p><ul><li><strong>Request queueing:</strong> Tokenization is a CPU-intensive operation; with a single tokenizer worker (the default configuration for most open source software (OSS) inference engines such as vLLM), a large request can delay every request behind it, even if each request is relatively small. When tokenization becomes a bottleneck, GPUs can sit idle as they wait for the CPU to prepare their next batch of work.</li><li><strong>GPU memory usage:</strong> The vision encoder requires GPU memory for its model weights, intermediate calculations, and cached embeddings. Allocating static memory to the encoder sets the ceiling for supported multimodal input sizes, but it reduces the memory available for the KV cache. In production, large multimodal requests arrive sporadically at individual prefill pods, leaving this dedicated encoder memory largely idle on average. This results in an unfortunate tradeoff between supporting larger inputs and reducing valuable KV cache memory in favor of mostly-idle encoder memory.</li><li><strong>Failure isolation:</strong> Processing images introduces additional failure modes. While most errors affect only the individual request, a fatal failure can take an entire prefill pod out of service, interrupting unrelated requests. This has been observed when deploying new encoder implementations when novel model architectures are first released. Restarting prefill pods can take several minutes to reload model weights and initialize the inference engine.</li><li><strong>Scaling:</strong> A workload consisting of long text prompts may require substantial tokenization capacity without using the vision encoder at all, while a workload containing many high-resolution images may place much greater demands on the encoder. When these stages run together, scaling any one of them means scaling all of them, including the expensive GPUs used for prefill.</li></ul><p>To address these challenges, we separated tokenization and vision encoding from prefill, giving us the ability to scale, optimize, and isolate each stage independently.</p><h2>Enabling disaggregated tokenization and encoding</h2><p>In our new architecture, our custom load balancer, written in Rust, is responsible for orchestrating tokenization, encoding, prefill, and decode.</p><!-- unsupported block: image --><p>Our tokenizer service runs vLLM’s <code>launch render</code> entrypoint, which performs chat templating and tokenization without loading model weights or starting an inference engine. Using vLLM’s own preprocessing pipeline ensures consistent tokenization across services and eliminates the need to maintain a separate implementation as vLLM evolves. The service returns the complete sequence of token IDs, along with the positions and lengths of the image placeholders.</p><p>To determine how many token positions to reserve for each image, the tokenizer needs the dimensions of its visual feature grid. For example, vLLM <a target="_blank" rel="external nofollow noopener noreferrer" href="https://github.com/vllm-project/vllm/pull/62802"><span style="text-decoration:underline">supports metadata-only image requests</span></a> for DeepSeek-V4.1-Flash-1214, allowing us to replace each image with its grid dimensions and a hash of its contents. We extended this functionality to vLLM’s standalone renderer for use in our tokenizer service.</p><p>We could send the image to the tokenizer for preprocessing to determine grid dimensions, but this would introduce duplicate image preprocessing work and require transferring potentially large image payloads to the tokenizer service. Alternatively, we could obtain the image grid from the encoder, but this would require encoding the image before we could determine whether a KV cache hit would allow us to skip encoding entirely.</p><p>Fortunately, DeepSeek determines the size of its visual feature grid based on an image’s dimensions, rather than its contents. For example, a 1024 × 768 image produces a grid of 19 × 25 visual features, occupying 496 token positions once row separators and image delimiters are included. By reproducing the model’s image sizing algorithm in our load balancer, we can calculate this information directly from the image header without decoding the image pixels. This allows us to tokenize the entire request and determine the KV cache hit before invoking the encoder service.</p><h3>KV cache-aware routing</h3><p>With the complete token sequence in hand, we can estimate how much of the prompt each prefill GPU can reuse before we route the request. Previously, our load balancer relied on an approximate token count and the account’s historical average cache-hit rate to estimate prefill time. A major source of error with this approximation was clients moving long conversations to Workers AI when another provider ran out of capacity. Without determining the exact tokens in the request and checking the contents of our cache, the exact cache hit is very hard to predict.</p><p>vLLM organizes the KV cache into fixed-size pages. The load balancer reproduces vLLM’s hashing algorithm, combining each page’s token IDs, any image identifiers, and the preceding page’s hash.</p><p>We look for the longest cached prefix, or sequence of matching pages from the beginning of the prompt, in two places:</p><ul><li><strong>L1, L2:</strong> GPU memory and host DRAM on individual prefill pods. To reuse these pages, we need to route the request to a pod that holds them.</li><li><strong>L3:</strong> Mooncake, our distributed KV cache. Any prefill pod can retrieve these pages, but it has to copy them over the network into GPU memory.</li></ul><p>An L1 hit can save considerably more time than the network transfer alone. In an early staging test, the median Mooncake read took just 8 ms. Yet requests that needed a read took a median of 486 ms from arrival to scheduling, compared with 11 ms for local hits, due to having to wait for four to five prefill scheduler steps instead of one.</p><p>In that version of vLLM, the scheduler sent the read request to the worker with the next batch of work and learned of its completion in the results of a later batch. We’ve since patched the Mooncake connector to start the read as soon as vLLM allocates the destination pages, without waiting for the next batch. The worker reports completion directly to the scheduler, so short reads can finish within the same step.</p><p>Rather than query every prefill pod and the Mooncake metadata service to determine KV cache residency for each request, we built <strong>KV Lookup</strong>. This Rust service maintains an eventually consistent index of cached pages by subscribing to ZeroMQ events that vLLM and Mooncake publish as they add and remove pages. Given the page hashes for a request, KV Lookup returns the length of the cached prefix on each GPU and in Mooncake. During our rollout, each KV Lookup replica tracked approximately 745 million Mooncake cache keys in about 10 GiB of RAM using compact 64-bit hashes with a p95 lookup latency of 5 ms.</p><p>Knowing how many pages we need to fetch from Mooncake helps us estimate the time it will take to load them. To estimate prefill time on each pod, we use the exact prompt length and the predicted cache hits for each GPU. Inspired by <a target="_blank" rel="external nofollow noopener noreferrer" href="https://github.com/deepseek-ai/deepinfer/blob/a679bb86ce36e883a98a97733492b686e5b9a08e/doc/inference_deployment_qa.md#data-parallel-load-balancing"><span style="text-decoration:underline">DeepInfer</span></a>, we account for:</p><ul><li>The number of cached tokens to load from Mooncake.</li><li>The number of uncached tokens.</li><li>The quadratic cost of computing attention over the context length.</li><li>The scheduler step overhead based on batch size.</li><li>Any requests already in the prefill queue.</li></ul><p>Comparing these costs helps us minimize per-request TTFT, distribute work evenly, and avoid building up queues inside individual prefill pods. Clients also no longer need to supply session affinity headers for efficient routing, where an inaccurate or reused session ID could send unrelated requests to the same pod and overload it.</p><h3>Improving disaggregated vision encoding</h3><p>A crucial optimization we've made to disaggregated encoding is to skip re-encoding images that are fully covered by a reusable KV cache prefix. The load balancer dispatches the remaining images in parallel to our encoder service, which runs vLLM in <code>--mm-encoder-only</code> mode: DeepSeek’s vision transformer is a self-contained component of the model, allowing us to serve it independently on dedicated GPUs without having to also load the language model.</p><p>Rather than returning the resulting vision embeddings to the load balancer, the encoder transfers them directly to the selected prefill pod’s GPU memory using vLLM’s Encoder Cache (EC) Connector and Mooncake’s remote direct memory access transport. The load balancer supplies a unique transfer ID for each image so that the prefill pod can associate incoming embeddings with their corresponding requests.</p><p>In parallel, the load balancer forwards a metadata-only request containing the token IDs, image positions, and image transfer information to the prefill and decode pods. This enables us to avoid repeated tokenization and image preprocessing on either pod. It also allows prefill to begin loading cached KV pages and processing the prompt without waiting for every image to finish encoding.</p><p>Since KV Lookup’s view of our cache is eventually consistent, it is possible to incorrectly predict a cache hit. For example, a cached prefix may be evicted after we've decided to skip encoding an image. If this happens, the prefill pod detects the missing embedding and fails fast, allowing the load balancer to retry the request with a more up-to-date view of the cache.</p><h3>Managing the encoder transfer buffer</h3><p>Each prefill GPU reserves a 4 GiB buffer for vision embeddings, which can arrive before vLLM schedules a request. During testing, we found a leak in vLLM’s Mooncake EC Connector: if a request timed out waiting for its last image, the embeddings that had already arrived could remain in the buffer indefinitely. Over time, the buffer could fill up and prevent the GPU from accepting new image requests. We <a target="_blank" rel="external nofollow noopener noreferrer" href="https://github.com/vllm-project/vllm/pull/72012"><span style="text-decoration:underline">submitted an upstream fix</span></a> that releases these embeddings when a request ends, unless another active request still needs them.</p><h2>Results</h2><h3>Tokenizer disaggregation</h3><p>We measured the tokenizer service separately from GPU inference. Each CPU replica ran one vLLM renderer worker with three vCPUs; we also used fastokens 0.3.5 (a Rust-backed byte-pair encoding (BPE) tokenizer) to minimize tokenization overhead. We curated 64K-token prompts from 16 public-domain books and distributed requests evenly across replicas.</p><p>We increased the request rate until the queue began to grow, then ran three 60-second trials at a lower rate. Throughput scaled nearly linearly, from 5.25 million input tokens per second with one replica to 29.13 million with six.</p><!-- unsupported block: image --><p>We then tested the full API with four H200s for prefill and eight for decode. We disabled cache-aware routing and primed the GPU caches so that only about 64 tokens per prompt needed prefill. Each request generated eight tokens. With 64K prompts, two renderers matched local tokenization at 104 requests per second. The p95 wait for a renderer worker was under 1 ms. We saw no further throughput gain from adding replicas.</p><p>For million-token prompts at 4.5 requests per second, p50 time to first token rose from 1.01 seconds with local tokenization to 1.43 seconds with two renderers. In a separate test, a single renderer spent an average of 10 ms tokenizing a million-token prompt and 73 ms converting the token IDs to JSON.</p><p>In production, having the token IDs before we choose a prefill GPU lets us route each request to a GPU that already holds its cached prefix.</p><h3>Encoder disaggregation</h3><p>To evaluate the impact of encoder disaggregation, we deployed our baseline DeepSeek-V4.1-Flash-1214 PD deployment alongside our new TEPD architecture, both using a single 4xH200 prefill and a single 8xH200 decode pod. The TEPD configuration used four 1xH200 encoder replicas and four CPU-only tokenizer replicas. We replayed 512 MP-DocVQA questions, each with four to six document pages. We ran three trials at each concurrency level (4, 16, and 32), with eight output tokens per request.</p><!-- unsupported block: image --><p>At four concurrent requests, TEPD delivered 2.3x the request throughput of PD. At 32, that grew to 4.2x, or 3.1x per active GPU. The p90 time to first token fell by 84%, from 3.16 seconds to 0.49 seconds. Both configurations reused 99.36% of prompt tokens. At 32 concurrent requests, TEPD encoded 278 images instead of 1,485, an 81% reduction.</p><h3>KV cache-aware routing results</h3><p>We evaluated our new KV cache-aware router against our previous router using the QuALITY benchmark, which contains 2,086 questions across 115 articles, with multiple questions per document. Since the article precedes the question, every request about the same article has the exact same prefix, allowing us to effectively measure cache hit improvements.</p><!-- unsupported block: image --><p>We ran the full validation set five times at 48 concurrent requests. KV cache-aware routing raised the GPU cache hit rate from 58.2% to 87.3%. Because more prompt tokens were already in GPU memory (L1), we fetched only 5.0% of them from Mooncake (L3), down from 33.2%. Engine queue time fell by 84%.</p><h2>TEPD in production</h2><p>After we shifted DeepSeek-V4.1-Flash-1214’s production traffic to TEPD, p50 time to first token dropped below one second and p95 TTFT dropped 51.9% from 10.31 seconds to 4.96 seconds. We processed 24.2% more prompt tokens per second while p99 wait time in the prefill queue fell by half, from 4.43 to 2.20 seconds.</p><!-- unsupported block: image --><p>With KV cache-aware routing, we found 51% of prompt tokens in the prefill GPU’s local cache (L1), up from 34%. For tokens that missed L1, we could reuse 86% from Mooncake (L3), up from 76%. Furthermore, we were able to circumvent redundant encoder calls for multimodal requests whose prefixes were already cached, skipping 92.36% of encodings.</p><h2>What’s next</h2><p>Tokenize-encode-prefill-decode (TEPD) disaggregation extends traditional PD disaggregation to significantly improve throughput and tail latency for multimodal models. We will be working to disaggregate tokenization and encoding (where applicable) for the rest of our catalog over the coming weeks. We are also working on upstream patches to vLLM to address the issues mentioned above related to scheduling and Mooncake L3 cache loading. We are also working with the SGLang team to upstream the changes necessary to enable TEPD disaggregation in that OSS inference engine as well. Finally, we have a number of other more substantial changes to our load balancing, inspired by DeepInfer, that we hope to write about in the near future.</p><p>You can <a target="_blank" rel="external nofollow noopener noreferrer" href="https://developers.cloudflare.com/workers-ai/models/deepseek-v4.1-flash-1214/"><span style="text-decoration:underline">try it out</span></a> on vLLM with TEPD disaggregation on Workers AI today. If you’re interested in helping push the frontier of model serving and working on some of the most exciting and impactful challenges in infrastructure and AI today, <a target="_blank" rel="external nofollow noopener noreferrer" href="https://www.cloudflare.com/careers/jobs/"><span style="text-decoration:underline">come work with us</span></a>!</p>
+</div>
+
+<div>
+<div class="tag-plugin link dis-select"><a class="link-card plain" title="Beyond prefill-decode: scaling open-weight multimodal LLMs with TEPD disaggregation" href="https://blog.cloudflare.com/tepd-disaggregation/" target="_blank" rel="external nofollow noopener noreferrer"><div class="left"><span class="title">Beyond prefill-decode: scaling open-weight multimodal LLMs with TEPD disaggregation</span><span class="desc fs12">https://blog.cloudflare.com/tepd-disaggregation/</span></div><div class="right"><div class="lazy img" data-bg="https://static.mhuig.top/gh/cdn-x/placeholder@1.0.1/link/8f277b4ee0ecd.svg"></div></div></a></div>
+</div>
+
+
+
+<div class="article-footer reveal fs14"><section id="license"><div class="header"><span>许可协议</span></div><div class="body"><p>本文采用 <a target="_blank" rel="external nofollow noopener noreferrer" href="https://github.com/me-shaon/GLWTPL/blob/master/translations/LICENSE_zh-CN">GLWT（Good Luck With That，祝你好运）公共许可证</a> 许可协议。</p>
+</div></section></div>
+
+</article>
+
+<div class="related-wrap reveal" id="read-next"><section class="header cap theme"><span>接下来阅读</span></section><section class="body fs14"><a id="next" href="/rss/e2dd79a7.html">Datasette Edit (Datasette Advent Day 23)<span class="note">较早</span></a><div class="line"></div><a id="prev" href="/rss/e6ef2a6e.html">怀旧手记 | WorkPad 与 Handspring：此 Palm 非彼 Palm<span class="note">较新</span></a></section></div>
+
+
+<div class="related-wrap reveal" id="related-posts">
+    <section class="header">
+      <div class="title cap theme">您可能感兴趣的文章</div>
+    </section>
+    <section class="body">
+    <div class="related-posts"><a class="item" href="/rss/391f0510.html" title="A Year in Milliseconds: 2026 Radar Year in Review"><div class="img"><img class="lazy" src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAABGdBTUEAALGPC/xhBQAAADhlWElmTU0AKgAAAAgAAYdpAAQAAAABAAAAGgAAAAAAAqACAAQAAAABAAAAAaADAAQAAAABAAAAAQAAAADa6r/EAAAAC0lEQVQIHWNgAAIAAAUAAY27m/MAAAAASUVORK5CYII=" data-src="https://picsum.photos/400/300?random=5869"></div><span class="title">A Year in Milliseconds: 2026 Radar Year in Review</span></a><a class="item" href="/rss/d7f1c5d9.html" title="Ahead of the Deadline: How Cloudflare Is Upgrading Your Domain's Cryptography"><div class="img"><img class="lazy" src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAABGdBTUEAALGPC/xhBQAAADhlWElmTU0AKgAAAAgAAYdpAAQAAAABAAAAGgAAAAAAAqACAAQAAAABAAAAAaADAAQAAAABAAAAAQAAAADa6r/EAAAAC0lEQVQIHWNgAAIAAAUAAY27m/MAAAAASUVORK5CYII=" data-src="https://picsum.photos/400/300?random=6957"></div><span class="title">Ahead of the Deadline: How Cloudflare Is Upgrading Your Domain's Cryptography</span></a><a class="item" href="/rss/fcaa3e85.html" title="Building for the Next Era: Updates to Cloudflare’s Privacy Policy and Subscription Agreements"><div class="img"><img class="lazy" src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAABGdBTUEAALGPC/xhBQAAADhlWElmTU0AKgAAAAgAAYdpAAQAAAABAAAAGgAAAAAAAqACAAQAAAABAAAAAaADAAQAAAABAAAAAQAAAADa6r/EAAAAC0lEQVQIHWNgAAIAAAUAAY27m/MAAAAASUVORK5CYII=" data-src="https://picsum.photos/400/300?random=7780"></div><span class="title">Building for the Next Era: Updates to Cloudflare’s Privacy Policy and Subscription Agreements</span></a><a class="item" href="/rss/9ee9287c.html" title="How We Built UDP Flood Protection for Cloudflare Realtime"><div class="img"><img class="lazy" src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAABGdBTUEAALGPC/xhBQAAADhlWElmTU0AKgAAAAgAAYdpAAQAAAABAAAAGgAAAAAAAqACAAQAAAABAAAAAaADAAQAAAABAAAAAQAAAADa6r/EAAAAC0lEQVQIHWNgAAIAAAUAAY27m/MAAAAASUVORK5CYII=" data-src="https://picsum.photos/400/300?random=3146"></div><span class="title">How We Built UDP Flood Protection for Cloudflare Realtime</span></a><a class="item" href="/rss/e06a639c.html" title="Introducing Autonomous WAF: The Attack Is in the Pattern"><div class="img"><img class="lazy" src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAABGdBTUEAALGPC/xhBQAAADhlWElmTU0AKgAAAAgAAYdpAAQAAAABAAAAGgAAAAAAAqACAAQAAAABAAAAAaADAAQAAAABAAAAAQAAAADa6r/EAAAAC0lEQVQIHWNgAAIAAAUAAY27m/MAAAAASUVORK5CYII=" data-src="https://picsum.photos/400/300?random=1455"></div><span class="title">Introducing Autonomous WAF: The Attack Is in the Pattern</span></a><a class="item" href="/rss/c90cf933.html" title="Introducing Cloud Workload Security: A Policy Check Before Cloud Changes"><div class="img"><img class="lazy" src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAABGdBTUEAALGPC/xhBQAAADhlWElmTU0AKgAAAAgAAYdpAAQAAAABAAAAGgAAAAAAAqACAAQAAAABAAAAAaADAAQAAAABAAAAAQAAAADa6r/EAAAAC0lEQVQIHWNgAAIAAAUAAY27m/MAAAAASUVORK5CYII=" data-src="https://picsum.photos/400/300?random=8009"></div><span class="title">Introducing Cloud Workload Security: A Policy Check Before Cloud Changes</span></a><a class="item" href="/rss/f034a09.html" title="Introducing Global Rate Limiting"><div class="img"><img class="lazy" src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAABGdBTUEAALGPC/xhBQAAADhlWElmTU0AKgAAAAgAAYdpAAQAAAABAAAAGgAAAAAAAqACAAQAAAABAAAAAaADAAQAAAABAAAAAQAAAADa6r/EAAAAC0lEQVQIHWNgAAIAAAUAAY27m/MAAAAASUVORK5CYII=" data-src="https://picsum.photos/400/300?random=3322"></div><span class="title">Introducing Global Rate Limiting</span></a><a class="item" href="/rss/b4ed0935.html" title="Lessons From the Front Lines: Defending Against AI-Powered Cyber Attacks"><div class="img"><img class="lazy" src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAABGdBTUEAALGPC/xhBQAAADhlWElmTU0AKgAAAAgAAYdpAAQAAAABAAAAGgAAAAAAAqACAAQAAAABAAAAAaADAAQAAAABAAAAAQAAAADa6r/EAAAAC0lEQVQIHWNgAAIAAAUAAY27m/MAAAAASUVORK5CYII=" data-src="https://picsum.photos/400/300?random=975"></div><span class="title">Lessons From the Front Lines: Defending Against AI-Powered Cyber Attacks</span></a><a class="item" href="/rss/a951fdf5.html" title="Observing BGP During an RPKI Outage"><div class="img"><img class="lazy" src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAABGdBTUEAALGPC/xhBQAAADhlWElmTU0AKgAAAAgAAYdpAAQAAAABAAAAGgAAAAAAAqACAAQAAAABAAAAAaADAAQAAAABAAAAAQAAAADa6r/EAAAAC0lEQVQIHWNgAAIAAAUAAY27m/MAAAAASUVORK5CYII=" data-src="https://picsum.photos/400/300?random=8218"></div><span class="title">Observing BGP During an RPKI Outage</span></a><a class="item" href="/rss/61944286.html" title="Programmable Flow Protection Is Now Generally Available"><div class="img"><img class="lazy" src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAABGdBTUEAALGPC/xhBQAAADhlWElmTU0AKgAAAAgAAYdpAAQAAAABAAAAGgAAAAAAAqACAAQAAAABAAAAAaADAAQAAAABAAAAAQAAAADa6r/EAAAAC0lEQVQIHWNgAAIAAAUAAY27m/MAAAAASUVORK5CYII=" data-src="https://picsum.photos/400/300?random=8747"></div><span class="title">Programmable Flow Protection Is Now Generally Available</span></a><a class="item" href="/rss/be50d0fa.html" title="Open-Sourcing Infire: Lessons From Building an Inference Engine in Rust"><div class="img"><img class="lazy" src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAABGdBTUEAALGPC/xhBQAAADhlWElmTU0AKgAAAAgAAYdpAAQAAAABAAAAGgAAAAAAAqACAAQAAAABAAAAAaADAAQAAAABAAAAAQAAAADa6r/EAAAAC0lEQVQIHWNgAAIAAAUAAY27m/MAAAAASUVORK5CYII=" data-src="https://picsum.photos/400/300?random=8186"></div><span class="title">Open-Sourcing Infire: Lessons From Building an Inference Engine in Rust</span></a><a class="item" href="/rss/6248d931.html" title="So Much Crawling Goes to Waste. We Looked at How to Make It Smarter."><div class="img"><img class="lazy" src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAABGdBTUEAALGPC/xhBQAAADhlWElmTU0AKgAAAAgAAYdpAAQAAAABAAAAGgAAAAAAAqACAAQAAAABAAAAAaADAAQAAAABAAAAAQAAAADa6r/EAAAAC0lEQVQIHWNgAAIAAAUAAY27m/MAAAAASUVORK5CYII=" data-src="https://picsum.photos/400/300?random=3305"></div><span class="title">So Much Crawling Goes to Waste. We Looked at How to Make It Smarter.</span></a><a class="item" href="/rss/2f1a4a9b.html" title="What We Learned From Scaling Git to 40 Million Repos in 3 Months"><div class="img"><img class="lazy" src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAABGdBTUEAALGPC/xhBQAAADhlWElmTU0AKgAAAAgAAYdpAAQAAAABAAAAGgAAAAAAAqACAAQAAAABAAAAAaADAAQAAAABAAAAAQAAAADa6r/EAAAAC0lEQVQIHWNgAAIAAAUAAY27m/MAAAAASUVORK5CYII=" data-src="https://picsum.photos/400/300?random=3543"></div><span class="title">What We Learned From Scaling Git to 40 Million Repos in 3 Months</span></a><a class="item" href="/rss/b9b6fd64.html" title="You Can't Leak an OIDC Token Your Worker Never Sees: OIDC Bindings for Workers"><div class="img"><img class="lazy" src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAABGdBTUEAALGPC/xhBQAAADhlWElmTU0AKgAAAAgAAYdpAAQAAAABAAAAGgAAAAAAAqACAAQAAAABAAAAAaADAAQAAAABAAAAAQAAAADa6r/EAAAAC0lEQVQIHWNgAAIAAAUAAY27m/MAAAAASUVORK5CYII=" data-src="https://picsum.photos/400/300?random=5876"></div><span class="title">You Can't Leak an OIDC Token Your Worker Never Sees: OIDC Bindings for Workers</span></a></div></section></div>
+
+
+
+
+
+      
+<footer class="page-footer reveal fs12"><hr><div class="sitemap"><div class="sitemap-group"><span class="fs14">RSS</span><a href="/">近期</a><a href="/categories/">分类</a><a href="/tags/">标签</a><a href="/archives/">归档</a></div><div class="sitemap-group"><span class="fs14">Support</span><a target="_blank" rel="noopener" href="https://blog.mhuig.top/">博客</a><a target="_blank" rel="noopener" href="https://ssl.mhuig.top/">SSL Status</a><a target="_blank" rel="external nofollow noopener noreferrer" href="https://mhuig.instatus.com/">Status Monitors</a></div><div class="sitemap-group"><span class="fs14">社交</span><a target="_blank" rel="noopener" href="https://blog.mhuig.top/pages/friends/">友链</a><a target="_blank" rel="noopener" href="https://blog.mhuig.top/pages/about/">留言板</a></div><div class="sitemap-group"><span class="fs14">更多</span><a target="_blank" rel="noopener" href="https://mhuig.top/">关于我</a><a target="_blank" rel="external nofollow noopener noreferrer" href="https://github.com/MHuiG">GitHub</a><a href="/contact/">Contact</a><a href="/privacy-policy/">隐私政策</a></div></div><div class="text"><p>本站由 <a target="_blank" rel="noopener" href="https://mhuig.top/">MHuiG</a> 使用 <a target="_blank" rel="external nofollow noopener noreferrer" href="https://github.com/xaoxuu/hexo-theme-stellar">Stellar</a> 主题创建，您可以在 <a target="_blank" rel="external nofollow noopener noreferrer" href="https://github.com/MHG-LAB/RSSBOX">GitHub</a> 找到本站源码<br>本博客所有文章除特别声明外，均采用 <a target="_blank" rel="external nofollow noopener noreferrer" href="https://github.com/me-shaon/GLWTPL/blob/master/translations/LICENSE_zh-CN">GLWT（Good Luck With That，祝你好运）公共许可证</a> 许可协议，转载请注明出处。</p>
+</div></footer>
+
+      <div class="float-panel mobile-only blur" style="display:none">
+  <button type="button" class="sidebar-toggle mobile" onclick="sidebar.toggle()">
+    <svg class="icon" style="width: 1em; height: 1em;vertical-align: middle;fill: currentColor;overflow: hidden;" viewbox="0 0 1024 1024" version="1.1" xmlns="http://www.w3.org/2000/svg" p-id="15301"><path d="M566.407 808.3c26.9-0.1 49.3-20.8 51.6-47.6-1.9-27.7-23.9-49.7-51.6-51.6h-412.6c-28.2-1.4-52.6 19.5-55.5 47.6 2.3 26.8 24.6 47.5 51.6 47.6h416.5v4z m309.3-249.9c26.9-0.1 49.3-20.8 51.6-47.6-2.2-26.8-24.6-47.5-51.6-47.6h-721.9c-27.7-2.8-52.5 17.4-55.3 45.1-0.1 0.8-0.1 1.7-0.2 2.5 0.9 27.2 23.6 48.5 50.7 47.6H875.707z m-103.1-245.9c26.9-0.1 49.3-20.8 51.6-47.6-0.4-28.3-23.2-51.1-51.5-51.6h-618.9c-29.5-1.1-54.3 21.9-55.5 51.4v0.2c1.4 27.8 25.2 49.2 53 47.8 0.8 0 1.7-0.1 2.5-0.2h618.8z" p-id="15302"/><path d="M566.407 808.3c26.9-0.1 49.3-20.8 51.6-47.6-1.9-27.7-23.9-49.7-51.6-51.6h-412.6c-28.2-1.4-52.6 19.5-55.5 47.6 1.9 27.7 23.9 49.7 51.6 51.6h416.5z m309.3-249.9c26.9-0.1 49.3-20.8 51.6-47.6-2.2-26.8-24.6-47.5-51.6-47.6h-721.9c-27.7-2.8-52.5 17.4-55.3 45.1-0.1 0.8-0.1 1.7-0.2 2.5 0.9 27.2 23.6 48.5 50.7 47.6H875.707z m-103.1-245.9c26.9-0.1 49.3-20.8 51.6-47.6-0.4-28.3-23.2-51.1-51.5-51.6h-618.9c-29.5-1.1-54.3 21.9-55.5 51.4v0.2c1.4 27.8 25.2 49.2 53 47.8 0.8 0 1.7-0.1 2.5-0.2h618.8z" p-id="15303"/></svg>
+  </button>
+</div>
+
+    </div>
+  </div>
+  <div class="scripts">
+    <script type="text/javascript">
+  stellar = {
+    // 懒加载 css https://github.com/filamentgroup/loadCSS
+    loadCSS: (href, before, media, attributes) => {
+      var doc = window.document;
+      var ss = doc.createElement("link");
+      var ref;
+      if (before) {
+        ref = before;
+      } else {
+        var refs = (doc.body || doc.getElementsByTagName("head")[0]).childNodes;
+        ref = refs[refs.length - 1];
+      }
+      var sheets = doc.styleSheets;
+      if (attributes) {
+        for (var attributeName in attributes) {
+          if (attributes.hasOwnProperty(attributeName)) {
+            ss.setAttribute(attributeName, attributes[attributeName]);
+          }
+        }
+      }
+      ss.rel = "stylesheet";
+      ss.href = href;
+      ss.media = "only x";
+      function ready(cb) {
+        if (doc.body) {
+          return cb();
+        }
+        setTimeout(function () {
+          ready(cb);
+        });
+      }
+      ready(function () {
+        ref.parentNode.insertBefore(ss, before ? ref : ref.nextSibling);
+      });
+      var onloadcssdefined = function (cb) {
+        var resolvedHref = ss.href;
+        var i = sheets.length;
+        while (i--) {
+          if (sheets[i].href === resolvedHref) {
+            return cb();
+          }
+        }
+        setTimeout(function () {
+          onloadcssdefined(cb);
+        });
+      };
+      function loadCB() {
+        if (ss.addEventListener) {
+          ss.removeEventListener("load", loadCB);
+        }
+        ss.media = media || "all";
+      }
+      if (ss.addEventListener) {
+        ss.addEventListener("load", loadCB);
+      }
+      ss.onloadcssdefined = onloadcssdefined;
+      onloadcssdefined(loadCB);
+      return ss;
+    },
+
+    // 从 butterfly 和 volantis 获得灵感
+    loadScript: (src, opt) => new Promise((resolve, reject) => {
+      var script = document.createElement('script');
+      script.src = src;
+      if (opt) {
+        for (let key of Object.keys(opt)) {
+          script[key] = opt[key]
+        }
+      } else {
+        // 默认异步，如果需要同步，第二个参数传入 {} 即可
+        script.async = true
+      }
+      script.onerror = reject
+      script.onload = script.onreadystatechange = function() {
+        const loadState = this.readyState
+        if (loadState && loadState !== 'loaded' && loadState !== 'complete') return
+        script.onload = script.onreadystatechange = null
+        resolve()
+      }
+      document.head.appendChild(script)
+    }),
+
+    // https://github.com/jerryc127/hexo-theme-butterfly
+    jQuery: (fn) => {
+      if (typeof jQuery === 'undefined') {
+        stellar.loadScript(stellar.plugins.jQuery).then(fn)
+      } else {
+        fn()
+      }
+    }
+  };
+  stellar.github = 'https://github.com/xaoxuu/hexo-theme-stellar/tree/1.9.0';
+  stellar.config = {
+    date_suffix: {
+      just: '刚刚',
+      min: '分钟前',
+      hour: '小时前',
+      day: '天前',
+      month: '个月前',
+    },
+  };
+
+  // required plugins (only load if needs)
+  stellar.plugins = {
+    jQuery: 'https://static.mhuig.top/npm/jquery@3.5.1/dist/jquery.min.js',
+    sitesjs: '/js/plugins/sites.js',
+    friendsjs: '/js/plugins/friends.js',
+  };
+
+  // optional plugins
+  if ('true' == 'true') {
+    stellar.plugins.lazyload = Object.assign({"enable":true,"js":"https://static.mhuig.top/npm/vanilla-lazyload@17.3.1/dist/lazyload.min.js","transition":"blur"});
+  }
+  if ('true' == 'true') {
+    stellar.plugins.swiper = Object.assign({"enable":true,"css":"https://unpkg.com/swiper@6/swiper-bundle.min.css","js":"https://unpkg.com/swiper@6/swiper-bundle.min.js"});
+  }
+  if ('' == 'true') {
+    stellar.plugins.scrollreveal = Object.assign({"enable":null,"js":"https://static.mhuig.top/npm/scrollreveal@4.0.9/dist/scrollreveal.min.js","distance":"8px","duration":500,"interval":100,"scale":1});
+  }
+  if ('true' == 'true') {
+    stellar.plugins.preload = Object.assign({"enable":true,"service":"flying_pages","instant_page":"https://static.mhuig.top/gh/volantis-x/cdn-volantis@4.1.2/js/instant_page.js","flying_pages":"https://static.mhuig.top/gh/gijo-varghese/flying-pages@2.1.2/flying-pages.min.js"});
+  }
+  if ('true' == 'true') {
+    stellar.plugins.fancybox = Object.assign({"enable":true,"js":"https://static.mhuig.top/npm/@fancyapps/ui@4.0/dist/fancybox.umd.js","css":"https://static.mhuig.top/npm/@fancyapps/ui@4.0/dist/fancybox.css","selector":".swiper-slide img,article.content img"});
+  }
+  if ('false' == 'true') {
+    stellar.plugins.heti = Object.assign({"enable":false,"css":"https://unpkg.com/heti/umd/heti.min.css","js":"https://unpkg.com/heti/umd/heti-addon.min.js"});
+  }
+</script>
+
+<!-- required -->
+
+  
+<script src="/js/main.js" async></script>
+
+
+
+<!-- optional -->
+
+
+
+<!-- inject -->
+
+
+  </div>
+</body>
+</html>

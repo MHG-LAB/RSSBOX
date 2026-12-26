@@ -1,0 +1,285 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+
+<head>
+  <meta name="generator" content="Hexo 6.3.0">
+  <meta charset="utf-8">
+  
+
+  <meta http-equiv="x-dns-prefetch-control" content="on">
+  <link rel="dns-prefetch" href="https://fastly.jsdelivr.net">
+  <link rel="preconnect" href="https://fastly.jsdelivr.net" crossorigin>
+  <link rel="dns-prefetch" href="//unpkg.com">
+
+  <meta name="renderer" content="webkit">
+  <meta name="force-rendering" content="webkit">
+  <meta http-equiv="X-UA-Compatible" content="IE=Edge,chrome=1">
+  <meta name="HandheldFriendly" content="True">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
+  <meta name="theme-color" content="#f8f8f8">
+  <title>Introducing Global Rate Limiting - RSSBOX</title>
+
+  
+    <meta name="description" content="Rate limiting is a core security primitive, preventing overuse of resources by any one actor and encouraging fairer usage.Over more than 16 years, Cloudflare has built one of the largest proxy anycas">
+<meta property="og:type" content="article">
+<meta property="og:title" content="Introducing Global Rate Limiting">
+<meta property="og:url" content="https://rssbox.mhuig.top/rss/f034a09.html">
+<meta property="og:site_name" content="RSSBOX">
+<meta property="og:description" content="Rate limiting is a core security primitive, preventing overuse of resources by any one actor and encouraging fairer usage.Over more than 16 years, Cloudflare has built one of the largest proxy anycas">
+<meta property="og:locale" content="zh_CN">
+<meta property="article:published_time" content="2026-12-21T14:00:00.000Z">
+<meta property="article:modified_time" content="2026-12-21T14:00:00.000Z">
+<meta property="article:author" content="MHuiG">
+<meta property="article:tag" content="These Blogs">
+<meta property="article:tag" content="Cloudflare">
+<meta name="twitter:card" content="summary_large_image">
+  
+  
+
+  <!-- feed -->
+  
+    <link rel="alternate" href="/atom.xml" title="RSSBOX" type="application/atom+xml">
+  
+
+  
+    
+<link rel="stylesheet" href="/css/main.css">
+
+  
+
+  
+
+  
+
+  
+
+
+  
+</head>
+
+<body>
+  
+
+
+
+
+  <div class="l_body" id="start">
+    <aside class="l_left" layout="post">
+    
+
+
+<header class="header">
+
+<div class="logo-wrap"><a class="avatar" target="_blank" rel="noopener" href="https://mhuig.top/"><div class="bg" style="opacity:0;background-image:url(https://static.mhuig.top/gh/cdn-x/placeholder@1.0.2/avatar/round/rainbow64@3x.webp);"></div><img no-lazy class="avatar" src="/avatar.png" onerror="javascript:this.classList.add('error');this.src='https://static.mhuig.top/gh/cdn-x/placeholder@1.0.1/image/2659360.svg';"></a><a class="title" href="/"><div class="main">RSSBOX</div><div class="sub normal cap">MHuiGのRSS订阅</div><div class="sub hover cap" style="opacity:0">rssbox.mhuig.top</div></a></div>
+<nav class="menu dis-select"><a class="nav-item active" href="/">RSS</a><a class="nav-item" target="_blank" rel="noopener" href="https://blog.mhuig.top/">博客</a><a class="nav-item" target="_blank" rel="noopener" href="https://mhuig.top/">关于</a></nav></header>
+
+<div class="widgets">
+
+<div class="widget-wrap single" id="toc"><div class="widget-header cap dis-select"><span class="name">本文目录</span></div><div class="widget-body fs14"><div class="doc-tree active"><ol class="toc"><li class="toc-item toc-level-2"><a class="toc-link"><span class="toc-text">The problem with current rate limiting</span></a></li><li class="toc-item toc-level-2"><a class="toc-link"><span class="toc-text">How global rate limiting works</span></a><ol class="toc-child"><li class="toc-item toc-level-3"><a class="toc-link"><span class="toc-text">Who gets access and how to use it</span></a></li></ol></li><li class="toc-item toc-level-2"><a class="toc-link"><span class="toc-text">How we built it</span></a><ol class="toc-child"><li class="toc-item toc-level-3"><a class="toc-link"><span class="toc-text">Observing the geographic distribution of counters</span></a></li><li class="toc-item toc-level-3"><a class="toc-link"><span class="toc-text">Discovering the global counters</span></a></li><li class="toc-item toc-level-3"><a class="toc-link"><span class="toc-text">Replicating the global counters</span></a></li></ol></li><li class="toc-item toc-level-2"><a class="toc-link"><span class="toc-text">What’s next</span></a></li><li class="toc-item toc-level-2"><a class="toc-link"><span class="toc-text">Acknowledgments</span></a></li></ol></div></div></div>
+
+
+</div>
+<footer class="footer dis-select"><div class="social-wrap"><a class="social" href="https://github.com/MHuiG" target="_blank" rel="external nofollow noopener noreferrer"><img class="lazy" src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAABGdBTUEAALGPC/xhBQAAADhlWElmTU0AKgAAAAgAAYdpAAQAAAABAAAAGgAAAAAAAqACAAQAAAABAAAAAaADAAQAAAABAAAAAQAAAADa6r/EAAAAC0lEQVQIHWNgAAIAAAUAAY27m/MAAAAASUVORK5CYII=" data-src="https://static.mhuig.top/gh/cdn-x/placeholder@1.0.3/social/08a41b181ce68.svg"></a><a class="social" href="https://music.163.com/#/user/home?id=63035382" target="_blank" rel="external nofollow noopener noreferrer"><img class="lazy" src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAABGdBTUEAALGPC/xhBQAAADhlWElmTU0AKgAAAAgAAYdpAAQAAAABAAAAGgAAAAAAAqACAAQAAAABAAAAAaADAAQAAAABAAAAAQAAAADa6r/EAAAAC0lEQVQIHWNgAAIAAAUAAY27m/MAAAAASUVORK5CYII=" data-src="https://static.mhuig.top/gh/cdn-x/placeholder@1.0.3/social/3845874.svg"></a><a class="social" href="/contact/" rel="noopener noreferrer"><img class="lazy" src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAABGdBTUEAALGPC/xhBQAAADhlWElmTU0AKgAAAAgAAYdpAAQAAAABAAAAGgAAAAAAAqACAAQAAAABAAAAAaADAAQAAAABAAAAAQAAAADa6r/EAAAAC0lEQVQIHWNgAAIAAAUAAY27m/MAAAAASUVORK5CYII=" data-src="https://static.mhuig.top/gh/cdn-x/placeholder@1.0.3/social/a1b00e20f425d.svg"></a></div></footer>
+
+    </aside>
+    <div class="l_main">
+      
+
+      
+
+
+<div class="bread-nav fs12"><div id="breadcrumb"><a class="cap breadcrumb" href="/">主页</a><span class="sep"></span><a class="cap breadcrumb" href="/">文章</a><span class="sep"></span><a class="cap breadcrumb-link" href="/categories/these-blogs/">These Blogs</a> <span class="sep"></span> <a class="cap breadcrumb-link" href="/categories/these-blogs/cloudflare/">Cloudflare</a></div><div id="post-meta">发布于&nbsp;<time datetime="2026-12-21T14:00:00.000Z">2026-12-21</time></div></div>
+
+<article class="content md post">
+<h1 class="article-title"><span>Introducing Global Rate Limiting</span></h1>
+<div>
+<p>Rate limiting is a core security primitive, preventing overuse of resources by any one actor and encouraging fairer usage.</p><p>Over more than 16 years, Cloudflare has built one of the largest proxy anycast networks in the world with more than 340 data centers serving more than 500 Tbps. The size of our network allows us to serve 95% of the Internet-connected population with less than 50 ms latency. This capacity also allows us to absorb <a target="_blank" rel="external nofollow noopener noreferrer" href="https://blog.cloudflare.com/ddos-threat-report-2025-q4"><span style="text-decoration:underline">huge DDoS attacks</span></a> without customers noticing. </p><p>DDoS protection natively supports coordination between data centers, but customer-defined Web Application Firewall rate limiting rules define the maximum request rate at a data center level. While the rest of Cloudflare’s model matches Region: Earth, rate limiting rules are local to each data center. When rate limiting is applied to IPs, this is not an issue because IPs tend to hit the same data center. However, when the rate limit is applied to other characteristics, such as API keys or session IDs, the lack of a global rate estimate is a problem. For example, an API key can be used globally, leaving customers to guess the appropriate request rate to enforce for each data center to protect their origins. This is often a trial-and-error process, making it difficult to set a limit that is tightly coupled to the actual origin capacity.</p><p>Today, we're introducing global rate limiting. The rate limits you configure now apply to your total traffic across all of our more than 340 data centers, not to each data center on its own. Counters from every location are combined into one global count, and every data center enforces against it. It builds on the infrastructure and <a target="_blank" rel="external nofollow noopener noreferrer" href="https://blog.cloudflare.com/counting-things-a-lot-of-different-things/"><span style="text-decoration:underline">sliding window algorithm</span></a> behind our existing rate limiting.</p><p>Global rate limiting is currently in early access as part of Advanced Rate Limiting, which lets you rate limit on characteristics beyond IP addresses. Because IP-based traffic typically hits the same data center and is largely unaffected by distributed counting issues, IP-based rules don't use global counters. Reach out to your account team to get started.</p><h2>The problem with current rate limiting</h2><p>With the current rate limiting in Rulesets, requests are rate limited at the scope of data centers. When a user makes requests to an origin, the nearest data center, through anycast, handles their traffic and evaluates rate limiting rules in that local context.</p><!-- unsupported block: image --><p>When rate limiting is based on IP address, requests typically hit the same data center because IP routing is geographically stable — especially over the short, minute-scale windows used for rate-limit counting. However, this isn't always the case when rate limiting rules match on characteristics like headers, or when you need to cap total requests hitting a specific path regardless of the source IP.</p><p>In this scenario, requests can originate from anywhere in the world, and our current rate limit system is partitioned into our data centers, so traffic spread across multiple data centers can exceed an application’s intended global limit while remaining below the threshold at every individual data center. This can leave customer origins unprotected against highly distributed traffic, or add a configuration challenge for our customers who are left to guess what limit is appropriate.</p><!-- unsupported block: image --><p>With each data center counting separately, protecting origin servers with strict limits was not possible. While Cloudflare operates DDoS protection for highly distributed attacks based on IP information, this doesn’t let customers apply custom limits based on their application needs globally.</p><!-- unsupported block: image --><h2>How global rate limiting works</h2><p>Requests matching your criteria are tracked immediately at the edge data center where they enter our network. Periodically, our tiered replication infrastructure aggregates and synchronizes these tally metrics across all global locations. Each data center evaluates incoming traffic against these continuously updated global totals, ensuring that traffic arriving at geographically disparate edge locations contributes to a unified threshold. By evaluating metrics locally while syncing deltas in the background, we keep request processing latency minimal; however, because these asynchronous updates require a brief window to propagate, global metrics may experience slight latency during sharp traffic spikes.</p><!-- unsupported block: image --><p>Global counting is asynchronous: requests are evaluated locally using the latest available counter values rather than waiting for a cross-region round trip. Counts can therefore lag behind traffic during sharp spikes, letting extra requests through before every data center sees that the global threshold has been reached. To cover that window, each data center also keeps checking the rule's threshold against its own local count, the same way rate limiting works today. If traffic in a single data center crosses the limit before the global count catches up, that data center starts enforcing right away. And if global coordination is delayed or unavailable, rules fall back to this per-data-center enforcement, so protection is never weaker than it is without global counting.</p><h3>Who gets access and how to use it</h3><p>When you create or edit a rate limiting rule, tick the <em>Use global rate limiting</em> checkbox in the dashboard (or drop <code>cf.colo.id</code> from the <code>characteristics</code> field via the API) to enforce it globally. Global rate limiting can be used with all fields apart from <code>ip.src</code> and <code>cf.unique_visitor_id</code> as characteristics. To learn more about which characteristics you can use, read our <a target="_blank" rel="external nofollow noopener noreferrer" href="https://developers.cloudflare.com/waf/rate-limiting-rules/"><span style="text-decoration:underline">rate limiting rules documentation</span></a>.</p><!-- unsupported block: image --><p>Global rate limiting is in early access for Advanced Rate Limiting customers. Reach out to your account team to get it enabled.</p><h2>How we built it</h2><p>At a base level, we need to replicate a counter and its value from one server, in one data center, to another server, in another data center. Sounds simple enough, right?</p><h3>Observing the geographic distribution of counters</h3><p>Cloudflare has over 340 data centers, which is a lot of places to replicate values unnecessarily. We also see tens of billions of active counters globally, thanks to the cardinality of characteristics in customers’ rules. Some of these counters get incremented very frequently, others hardly at all.</p><p>But we always had a feeling that we didn't need to replicate every counter to every part of the world. We could look at our sampled request <a target="_blank" rel="external nofollow noopener noreferrer" href="https://blog.cloudflare.com/how-we-make-sense-of-too-much-data/"><span style="text-decoration:underline">analytics</span></a> and ask a simple question about every counter to confirm our hypothesis: in how many data centers did we see it being read or incremented? Since we are dealing with rate limiting systems operating at Internet scale, our data is heavily sampled. We can't count every key exactly, so we computed both a pessimistic and an optimistic estimate, and both told the same story.</p><p>Most of the counters never leave their home data center. About 99% of counters are only incremented from a single data center in their observed 10-minute and 12-hour windows. And the decline of the frequency distribution is steep: there are over 100 times fewer keys seen in two data centers than in one, and roughly 10 times fewer again for three.</p><!-- unsupported block: image --><p>So the challenge isn't replicating tens of billions of counters everywhere. It's finding the roughly 1% that need to be replicated, and replicating them quickly and cheaply.</p><h3>Discovering the global counters</h3><!-- unsupported block: image --><p>Initially, we tried to predict which counters could become global, but predicting turned out to be the wrong approach. It only introduced edge cases where we would skip replication for a genuinely global counter, or replicate something that can't be global. It made it much harder to reason about the capacity and accuracy of such a system, and it was almost impossible to explain to customers, or to ourselves, why the system behaved a certain way. Instead, we decided to build a system that acts like a cheap global registry of all active counters and can answer one question: is this counter accessed anywhere else in the world?</p><p>Our discovery service runs globally, collecting tiny fingerprints (hashes) of the counter keys. These are sent to a central top tier that collates the key hashes. When a fingerprint is reported, the discovery service notes which data center that hash came from. When the same fingerprint comes in from somewhere else, the discovery service knows the counter needs to be replicated up the hierarchy. The data center tier is the forwarder of hashes for a data center and receives the “promotions” for when keys should be replicated globally. This dramatically reduces the number of replications we need to send around the globe and directly gives us answers for how many counters are actually needed across multiple data centers. We can also use small hashes since collisions aren’t catastrophic; they just require us to replicate extra counters.</p><h3>Replicating the global counters</h3><!-- unsupported block: image --><p>Now that we have filtered down the counters to those that are needed globally, we need to send them there. Sending counters directly from one data center to more than 340 others is an unnecessary use of our network bandwidth and can lead to overload in data centers that are not equipped to handle it. Instead, we position the service as a push-based tiered model. The bottom tier runs directly in-process in our request proxy (<a target="_blank" rel="external nofollow noopener noreferrer" href="https://blog.cloudflare.com/20-percent-internet-upgrade/"><span style="text-decoration:underline">FL2</span></a>), allowing minimal overhead on requests. Periodically, it syncs delta updates and requests for values up to the next tier: the data center. This mostly aggregates values for further synchronization to the top tier: the region. From there, the region tier communicates peer-to-peer to share information.</p><p>Push-based operations, coupled with the asynchronous nature of the system, avoid overloading the heterogeneous edge infrastructure with updates from other data centers. Updates are pushed up the hierarchy, and lower tiers subscribe to counters in higher tiers to get lower-volume aggregated values, applying backpressure when they can’t keep up. Keeping things asynchronous maintains functionality based on local data when individual machines fail, while providing performance where resources allow. The new system is also fully in-memory. To balance limited memory and high load, we use caching to approximate the most useful counters to keep around, based on a cache policy. This is coupled with the expiration times of each counter to inform evictions.</p><p>We are continually looking at the performance of this replication system so that when we notice a counter is global, we can replicate it as fast as we reliably can to protect our customers. While counting itself doesn’t seem like a hard problem, when scaled to Cloudflare’s network globally, it introduces lots of interesting complexities.</p><h2>What’s next</h2><p>Getting to general availability means solving the problems that only show up at full scale. Rules that count on high-cardinality characteristics, like session IDs or API keys, create huge numbers of keys that the discovery service has to fingerprint, even though very few of those keys ever turn global. We also want to shrink the propagation window, so that a counter seen in several data centers is enforced globally before a traffic spike gets through. And we need to do both while keeping replication reliable across more than 340 data centers built on different hardware.</p><p>Global rate limiting is currently in early access. Longer term, we plan to make it generally available for Advanced Rate Limiting and Workers. Reach out to your account team if you want to get access to Global Rate Limiting today.</p><h2><em>Acknowledgments</em></h2><p><em>Bringing this project to where it is today has taken almost a year of effort from multiple highly talented people. We’d particularly like to acknowledge Aditi Paul, Brad Swenson, and Peter Sutherland for being heavily involved in the early stages and building out the initial version, Harsh Saxena for providing the product insight needed to guide this large project, Malcolm Roalson for building out the discovery service during his internship, Herman Sildnes for helping us integrate with FL2, and Luis Miglietti, Laurence Welch, and Fabienne Semeria for their continued leadership, support, and belief in the project.</em></p><p></p>
+</div>
+
+<div>
+<div class="tag-plugin link dis-select"><a class="link-card plain" title="Introducing global rate limiting" href="https://blog.cloudflare.com/global-rate-limiting/" target="_blank" rel="external nofollow noopener noreferrer"><div class="left"><span class="title">Introducing global rate limiting</span><span class="desc fs12">https://blog.cloudflare.com/global-rate-limiting/</span></div><div class="right"><div class="lazy img" data-bg="https://static.mhuig.top/gh/cdn-x/placeholder@1.0.1/link/8f277b4ee0ecd.svg"></div></div></a></div>
+</div>
+
+
+
+<div class="article-footer reveal fs14"><section id="license"><div class="header"><span>许可协议</span></div><div class="body"><p>本文采用 <a target="_blank" rel="external nofollow noopener noreferrer" href="https://github.com/me-shaon/GLWTPL/blob/master/translations/LICENSE_zh-CN">GLWT（Good Luck With That，祝你好运）公共许可证</a> 许可协议。</p>
+</div></section></div>
+
+</article>
+
+<div class="related-wrap reveal" id="read-next"><section class="header cap theme"><span>接下来阅读</span></section><section class="body fs14"><a id="next" href="/rss/38c507fe.html">Datasette Files (Datasette Advent Day 21)<span class="note">较早</span></a><div class="line"></div><a id="prev" href="/rss/d253b83f.html">Introducing OpenAI Voyager<span class="note">较新</span></a></section></div>
+
+
+<div class="related-wrap reveal" id="related-posts">
+    <section class="header">
+      <div class="title cap theme">您可能感兴趣的文章</div>
+    </section>
+    <section class="body">
+    <div class="related-posts"><a class="item" href="/rss/391f0510.html" title="A Year in Milliseconds: 2026 Radar Year in Review"><div class="img"><img class="lazy" src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAABGdBTUEAALGPC/xhBQAAADhlWElmTU0AKgAAAAgAAYdpAAQAAAABAAAAGgAAAAAAAqACAAQAAAABAAAAAaADAAQAAAABAAAAAQAAAADa6r/EAAAAC0lEQVQIHWNgAAIAAAUAAY27m/MAAAAASUVORK5CYII=" data-src="https://picsum.photos/400/300?random=5869"></div><span class="title">A Year in Milliseconds: 2026 Radar Year in Review</span></a><a class="item" href="/rss/d7f1c5d9.html" title="Ahead of the Deadline: How Cloudflare Is Upgrading Your Domain's Cryptography"><div class="img"><img class="lazy" src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAABGdBTUEAALGPC/xhBQAAADhlWElmTU0AKgAAAAgAAYdpAAQAAAABAAAAGgAAAAAAAqACAAQAAAABAAAAAaADAAQAAAABAAAAAQAAAADa6r/EAAAAC0lEQVQIHWNgAAIAAAUAAY27m/MAAAAASUVORK5CYII=" data-src="https://picsum.photos/400/300?random=6957"></div><span class="title">Ahead of the Deadline: How Cloudflare Is Upgrading Your Domain's Cryptography</span></a><a class="item" href="/rss/fcaa3e85.html" title="Building for the Next Era: Updates to Cloudflare’s Privacy Policy and Subscription Agreements"><div class="img"><img class="lazy" src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAABGdBTUEAALGPC/xhBQAAADhlWElmTU0AKgAAAAgAAYdpAAQAAAABAAAAGgAAAAAAAqACAAQAAAABAAAAAaADAAQAAAABAAAAAQAAAADa6r/EAAAAC0lEQVQIHWNgAAIAAAUAAY27m/MAAAAASUVORK5CYII=" data-src="https://picsum.photos/400/300?random=7780"></div><span class="title">Building for the Next Era: Updates to Cloudflare’s Privacy Policy and Subscription Agreements</span></a><a class="item" href="/rss/9fbc5dff.html" title="Beyond Prefill-Decode: Scaling Open-Weight Multimodal LLMs With TEPD Disaggregation"><div class="img"><img class="lazy" src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAABGdBTUEAALGPC/xhBQAAADhlWElmTU0AKgAAAAgAAYdpAAQAAAABAAAAGgAAAAAAAqACAAQAAAABAAAAAaADAAQAAAABAAAAAQAAAADa6r/EAAAAC0lEQVQIHWNgAAIAAAUAAY27m/MAAAAASUVORK5CYII=" data-src="https://picsum.photos/400/300?random=8916"></div><span class="title">Beyond Prefill-Decode: Scaling Open-Weight Multimodal LLMs With TEPD Disaggregation</span></a><a class="item" href="/rss/9ee9287c.html" title="How We Built UDP Flood Protection for Cloudflare Realtime"><div class="img"><img class="lazy" src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAABGdBTUEAALGPC/xhBQAAADhlWElmTU0AKgAAAAgAAYdpAAQAAAABAAAAGgAAAAAAAqACAAQAAAABAAAAAaADAAQAAAABAAAAAQAAAADa6r/EAAAAC0lEQVQIHWNgAAIAAAUAAY27m/MAAAAASUVORK5CYII=" data-src="https://picsum.photos/400/300?random=3146"></div><span class="title">How We Built UDP Flood Protection for Cloudflare Realtime</span></a><a class="item" href="/rss/e06a639c.html" title="Introducing Autonomous WAF: The Attack Is in the Pattern"><div class="img"><img class="lazy" src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAABGdBTUEAALGPC/xhBQAAADhlWElmTU0AKgAAAAgAAYdpAAQAAAABAAAAGgAAAAAAAqACAAQAAAABAAAAAaADAAQAAAABAAAAAQAAAADa6r/EAAAAC0lEQVQIHWNgAAIAAAUAAY27m/MAAAAASUVORK5CYII=" data-src="https://picsum.photos/400/300?random=1455"></div><span class="title">Introducing Autonomous WAF: The Attack Is in the Pattern</span></a><a class="item" href="/rss/c90cf933.html" title="Introducing Cloud Workload Security: A Policy Check Before Cloud Changes"><div class="img"><img class="lazy" src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAABGdBTUEAALGPC/xhBQAAADhlWElmTU0AKgAAAAgAAYdpAAQAAAABAAAAGgAAAAAAAqACAAQAAAABAAAAAaADAAQAAAABAAAAAQAAAADa6r/EAAAAC0lEQVQIHWNgAAIAAAUAAY27m/MAAAAASUVORK5CYII=" data-src="https://picsum.photos/400/300?random=8009"></div><span class="title">Introducing Cloud Workload Security: A Policy Check Before Cloud Changes</span></a><a class="item" href="/rss/b4ed0935.html" title="Lessons From the Front Lines: Defending Against AI-Powered Cyber Attacks"><div class="img"><img class="lazy" src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAABGdBTUEAALGPC/xhBQAAADhlWElmTU0AKgAAAAgAAYdpAAQAAAABAAAAGgAAAAAAAqACAAQAAAABAAAAAaADAAQAAAABAAAAAQAAAADa6r/EAAAAC0lEQVQIHWNgAAIAAAUAAY27m/MAAAAASUVORK5CYII=" data-src="https://picsum.photos/400/300?random=975"></div><span class="title">Lessons From the Front Lines: Defending Against AI-Powered Cyber Attacks</span></a><a class="item" href="/rss/a951fdf5.html" title="Observing BGP During an RPKI Outage"><div class="img"><img class="lazy" src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAABGdBTUEAALGPC/xhBQAAADhlWElmTU0AKgAAAAgAAYdpAAQAAAABAAAAGgAAAAAAAqACAAQAAAABAAAAAaADAAQAAAABAAAAAQAAAADa6r/EAAAAC0lEQVQIHWNgAAIAAAUAAY27m/MAAAAASUVORK5CYII=" data-src="https://picsum.photos/400/300?random=8218"></div><span class="title">Observing BGP During an RPKI Outage</span></a><a class="item" href="/rss/61944286.html" title="Programmable Flow Protection Is Now Generally Available"><div class="img"><img class="lazy" src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAABGdBTUEAALGPC/xhBQAAADhlWElmTU0AKgAAAAgAAYdpAAQAAAABAAAAGgAAAAAAAqACAAQAAAABAAAAAaADAAQAAAABAAAAAQAAAADa6r/EAAAAC0lEQVQIHWNgAAIAAAUAAY27m/MAAAAASUVORK5CYII=" data-src="https://picsum.photos/400/300?random=8747"></div><span class="title">Programmable Flow Protection Is Now Generally Available</span></a><a class="item" href="/rss/be50d0fa.html" title="Open-Sourcing Infire: Lessons From Building an Inference Engine in Rust"><div class="img"><img class="lazy" src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAABGdBTUEAALGPC/xhBQAAADhlWElmTU0AKgAAAAgAAYdpAAQAAAABAAAAGgAAAAAAAqACAAQAAAABAAAAAaADAAQAAAABAAAAAQAAAADa6r/EAAAAC0lEQVQIHWNgAAIAAAUAAY27m/MAAAAASUVORK5CYII=" data-src="https://picsum.photos/400/300?random=8186"></div><span class="title">Open-Sourcing Infire: Lessons From Building an Inference Engine in Rust</span></a><a class="item" href="/rss/6248d931.html" title="So Much Crawling Goes to Waste. We Looked at How to Make It Smarter."><div class="img"><img class="lazy" src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAABGdBTUEAALGPC/xhBQAAADhlWElmTU0AKgAAAAgAAYdpAAQAAAABAAAAGgAAAAAAAqACAAQAAAABAAAAAaADAAQAAAABAAAAAQAAAADa6r/EAAAAC0lEQVQIHWNgAAIAAAUAAY27m/MAAAAASUVORK5CYII=" data-src="https://picsum.photos/400/300?random=3305"></div><span class="title">So Much Crawling Goes to Waste. We Looked at How to Make It Smarter.</span></a><a class="item" href="/rss/2f1a4a9b.html" title="What We Learned From Scaling Git to 40 Million Repos in 3 Months"><div class="img"><img class="lazy" src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAABGdBTUEAALGPC/xhBQAAADhlWElmTU0AKgAAAAgAAYdpAAQAAAABAAAAGgAAAAAAAqACAAQAAAABAAAAAaADAAQAAAABAAAAAQAAAADa6r/EAAAAC0lEQVQIHWNgAAIAAAUAAY27m/MAAAAASUVORK5CYII=" data-src="https://picsum.photos/400/300?random=3543"></div><span class="title">What We Learned From Scaling Git to 40 Million Repos in 3 Months</span></a><a class="item" href="/rss/b9b6fd64.html" title="You Can't Leak an OIDC Token Your Worker Never Sees: OIDC Bindings for Workers"><div class="img"><img class="lazy" src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAABGdBTUEAALGPC/xhBQAAADhlWElmTU0AKgAAAAgAAYdpAAQAAAABAAAAGgAAAAAAAqACAAQAAAABAAAAAaADAAQAAAABAAAAAQAAAADa6r/EAAAAC0lEQVQIHWNgAAIAAAUAAY27m/MAAAAASUVORK5CYII=" data-src="https://picsum.photos/400/300?random=5876"></div><span class="title">You Can't Leak an OIDC Token Your Worker Never Sees: OIDC Bindings for Workers</span></a></div></section></div>
+
+
+
+
+
+      
+<footer class="page-footer reveal fs12"><hr><div class="sitemap"><div class="sitemap-group"><span class="fs14">RSS</span><a href="/">近期</a><a href="/categories/">分类</a><a href="/tags/">标签</a><a href="/archives/">归档</a></div><div class="sitemap-group"><span class="fs14">Support</span><a target="_blank" rel="noopener" href="https://blog.mhuig.top/">博客</a><a target="_blank" rel="noopener" href="https://ssl.mhuig.top/">SSL Status</a><a target="_blank" rel="external nofollow noopener noreferrer" href="https://mhuig.instatus.com/">Status Monitors</a></div><div class="sitemap-group"><span class="fs14">社交</span><a target="_blank" rel="noopener" href="https://blog.mhuig.top/pages/friends/">友链</a><a target="_blank" rel="noopener" href="https://blog.mhuig.top/pages/about/">留言板</a></div><div class="sitemap-group"><span class="fs14">更多</span><a target="_blank" rel="noopener" href="https://mhuig.top/">关于我</a><a target="_blank" rel="external nofollow noopener noreferrer" href="https://github.com/MHuiG">GitHub</a><a href="/contact/">Contact</a><a href="/privacy-policy/">隐私政策</a></div></div><div class="text"><p>本站由 <a target="_blank" rel="noopener" href="https://mhuig.top/">MHuiG</a> 使用 <a target="_blank" rel="external nofollow noopener noreferrer" href="https://github.com/xaoxuu/hexo-theme-stellar">Stellar</a> 主题创建，您可以在 <a target="_blank" rel="external nofollow noopener noreferrer" href="https://github.com/MHG-LAB/RSSBOX">GitHub</a> 找到本站源码<br>本博客所有文章除特别声明外，均采用 <a target="_blank" rel="external nofollow noopener noreferrer" href="https://github.com/me-shaon/GLWTPL/blob/master/translations/LICENSE_zh-CN">GLWT（Good Luck With That，祝你好运）公共许可证</a> 许可协议，转载请注明出处。</p>
+</div></footer>
+
+      <div class="float-panel mobile-only blur" style="display:none">
+  <button type="button" class="sidebar-toggle mobile" onclick="sidebar.toggle()">
+    <svg class="icon" style="width: 1em; height: 1em;vertical-align: middle;fill: currentColor;overflow: hidden;" viewbox="0 0 1024 1024" version="1.1" xmlns="http://www.w3.org/2000/svg" p-id="15301"><path d="M566.407 808.3c26.9-0.1 49.3-20.8 51.6-47.6-1.9-27.7-23.9-49.7-51.6-51.6h-412.6c-28.2-1.4-52.6 19.5-55.5 47.6 2.3 26.8 24.6 47.5 51.6 47.6h416.5v4z m309.3-249.9c26.9-0.1 49.3-20.8 51.6-47.6-2.2-26.8-24.6-47.5-51.6-47.6h-721.9c-27.7-2.8-52.5 17.4-55.3 45.1-0.1 0.8-0.1 1.7-0.2 2.5 0.9 27.2 23.6 48.5 50.7 47.6H875.707z m-103.1-245.9c26.9-0.1 49.3-20.8 51.6-47.6-0.4-28.3-23.2-51.1-51.5-51.6h-618.9c-29.5-1.1-54.3 21.9-55.5 51.4v0.2c1.4 27.8 25.2 49.2 53 47.8 0.8 0 1.7-0.1 2.5-0.2h618.8z" p-id="15302"/><path d="M566.407 808.3c26.9-0.1 49.3-20.8 51.6-47.6-1.9-27.7-23.9-49.7-51.6-51.6h-412.6c-28.2-1.4-52.6 19.5-55.5 47.6 1.9 27.7 23.9 49.7 51.6 51.6h416.5z m309.3-249.9c26.9-0.1 49.3-20.8 51.6-47.6-2.2-26.8-24.6-47.5-51.6-47.6h-721.9c-27.7-2.8-52.5 17.4-55.3 45.1-0.1 0.8-0.1 1.7-0.2 2.5 0.9 27.2 23.6 48.5 50.7 47.6H875.707z m-103.1-245.9c26.9-0.1 49.3-20.8 51.6-47.6-0.4-28.3-23.2-51.1-51.5-51.6h-618.9c-29.5-1.1-54.3 21.9-55.5 51.4v0.2c1.4 27.8 25.2 49.2 53 47.8 0.8 0 1.7-0.1 2.5-0.2h618.8z" p-id="15303"/></svg>
+  </button>
+</div>
+
+    </div>
+  </div>
+  <div class="scripts">
+    <script type="text/javascript">
+  stellar = {
+    // 懒加载 css https://github.com/filamentgroup/loadCSS
+    loadCSS: (href, before, media, attributes) => {
+      var doc = window.document;
+      var ss = doc.createElement("link");
+      var ref;
+      if (before) {
+        ref = before;
+      } else {
+        var refs = (doc.body || doc.getElementsByTagName("head")[0]).childNodes;
+        ref = refs[refs.length - 1];
+      }
+      var sheets = doc.styleSheets;
+      if (attributes) {
+        for (var attributeName in attributes) {
+          if (attributes.hasOwnProperty(attributeName)) {
+            ss.setAttribute(attributeName, attributes[attributeName]);
+          }
+        }
+      }
+      ss.rel = "stylesheet";
+      ss.href = href;
+      ss.media = "only x";
+      function ready(cb) {
+        if (doc.body) {
+          return cb();
+        }
+        setTimeout(function () {
+          ready(cb);
+        });
+      }
+      ready(function () {
+        ref.parentNode.insertBefore(ss, before ? ref : ref.nextSibling);
+      });
+      var onloadcssdefined = function (cb) {
+        var resolvedHref = ss.href;
+        var i = sheets.length;
+        while (i--) {
+          if (sheets[i].href === resolvedHref) {
+            return cb();
+          }
+        }
+        setTimeout(function () {
+          onloadcssdefined(cb);
+        });
+      };
+      function loadCB() {
+        if (ss.addEventListener) {
+          ss.removeEventListener("load", loadCB);
+        }
+        ss.media = media || "all";
+      }
+      if (ss.addEventListener) {
+        ss.addEventListener("load", loadCB);
+      }
+      ss.onloadcssdefined = onloadcssdefined;
+      onloadcssdefined(loadCB);
+      return ss;
+    },
+
+    // 从 butterfly 和 volantis 获得灵感
+    loadScript: (src, opt) => new Promise((resolve, reject) => {
+      var script = document.createElement('script');
+      script.src = src;
+      if (opt) {
+        for (let key of Object.keys(opt)) {
+          script[key] = opt[key]
+        }
+      } else {
+        // 默认异步，如果需要同步，第二个参数传入 {} 即可
+        script.async = true
+      }
+      script.onerror = reject
+      script.onload = script.onreadystatechange = function() {
+        const loadState = this.readyState
+        if (loadState && loadState !== 'loaded' && loadState !== 'complete') return
+        script.onload = script.onreadystatechange = null
+        resolve()
+      }
+      document.head.appendChild(script)
+    }),
+
+    // https://github.com/jerryc127/hexo-theme-butterfly
+    jQuery: (fn) => {
+      if (typeof jQuery === 'undefined') {
+        stellar.loadScript(stellar.plugins.jQuery).then(fn)
+      } else {
+        fn()
+      }
+    }
+  };
+  stellar.github = 'https://github.com/xaoxuu/hexo-theme-stellar/tree/1.9.0';
+  stellar.config = {
+    date_suffix: {
+      just: '刚刚',
+      min: '分钟前',
+      hour: '小时前',
+      day: '天前',
+      month: '个月前',
+    },
+  };
+
+  // required plugins (only load if needs)
+  stellar.plugins = {
+    jQuery: 'https://static.mhuig.top/npm/jquery@3.5.1/dist/jquery.min.js',
+    sitesjs: '/js/plugins/sites.js',
+    friendsjs: '/js/plugins/friends.js',
+  };
+
+  // optional plugins
+  if ('true' == 'true') {
+    stellar.plugins.lazyload = Object.assign({"enable":true,"js":"https://static.mhuig.top/npm/vanilla-lazyload@17.3.1/dist/lazyload.min.js","transition":"blur"});
+  }
+  if ('true' == 'true') {
+    stellar.plugins.swiper = Object.assign({"enable":true,"css":"https://unpkg.com/swiper@6/swiper-bundle.min.css","js":"https://unpkg.com/swiper@6/swiper-bundle.min.js"});
+  }
+  if ('' == 'true') {
+    stellar.plugins.scrollreveal = Object.assign({"enable":null,"js":"https://static.mhuig.top/npm/scrollreveal@4.0.9/dist/scrollreveal.min.js","distance":"8px","duration":500,"interval":100,"scale":1});
+  }
+  if ('true' == 'true') {
+    stellar.plugins.preload = Object.assign({"enable":true,"service":"flying_pages","instant_page":"https://static.mhuig.top/gh/volantis-x/cdn-volantis@4.1.2/js/instant_page.js","flying_pages":"https://static.mhuig.top/gh/gijo-varghese/flying-pages@2.1.2/flying-pages.min.js"});
+  }
+  if ('true' == 'true') {
+    stellar.plugins.fancybox = Object.assign({"enable":true,"js":"https://static.mhuig.top/npm/@fancyapps/ui@4.0/dist/fancybox.umd.js","css":"https://static.mhuig.top/npm/@fancyapps/ui@4.0/dist/fancybox.css","selector":".swiper-slide img,article.content img"});
+  }
+  if ('false' == 'true') {
+    stellar.plugins.heti = Object.assign({"enable":false,"css":"https://unpkg.com/heti/umd/heti.min.css","js":"https://unpkg.com/heti/umd/heti-addon.min.js"});
+  }
+</script>
+
+<!-- required -->
+
+  
+<script src="/js/main.js" async></script>
+
+
+
+<!-- optional -->
+
+
+
+<!-- inject -->
+
+
+  </div>
+</body>
+</html>

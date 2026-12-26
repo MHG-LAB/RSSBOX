@@ -1,0 +1,455 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+
+<head>
+  <meta name="generator" content="Hexo 6.3.0">
+  <meta charset="utf-8">
+  
+
+  <meta http-equiv="x-dns-prefetch-control" content="on">
+  <link rel="dns-prefetch" href="https://fastly.jsdelivr.net">
+  <link rel="preconnect" href="https://fastly.jsdelivr.net" crossorigin>
+  <link rel="dns-prefetch" href="//unpkg.com">
+
+  <meta name="renderer" content="webkit">
+  <meta name="force-rendering" content="webkit">
+  <meta http-equiv="X-UA-Compatible" content="IE=Edge,chrome=1">
+  <meta name="HandheldFriendly" content="True">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
+  <meta name="theme-color" content="#f8f8f8">
+  <title>JEPA 技术综述 - RSSBOX</title>
+
+  
+    <meta name="description" content="编者按： 当大模型与扩散模型已能生成逼真内容时，AI 是否还应把大量算力花在“重构像素&#x2F;词元”上？面向真实世界的预测、规划与实时理解，是否需要一种不同的建模范式？ 今天为大家带来的文章，作者的观点是：JEPA（联合嵌入预测架构）的核心不是重构原始输入，而是在嵌入空间中预测缺失或未来的抽象表征，因此更适合低延迟、高数据效率的预测与规划任务，是对 LLM 与扩散模型的补充而非替代。  作者 | D">
+<meta property="og:type" content="article">
+<meta property="og:title" content="JEPA 技术综述">
+<meta property="og:url" content="https://rssbox.mhuig.top/rss/73cf8208.html">
+<meta property="og:site_name" content="RSSBOX">
+<meta property="og:description" content="编者按： 当大模型与扩散模型已能生成逼真内容时，AI 是否还应把大量算力花在“重构像素&#x2F;词元”上？面向真实世界的预测、规划与实时理解，是否需要一种不同的建模范式？ 今天为大家带来的文章，作者的观点是：JEPA（联合嵌入预测架构）的核心不是重构原始输入，而是在嵌入空间中预测缺失或未来的抽象表征，因此更适合低延迟、高数据效率的预测与规划任务，是对 LLM 与扩散模型的补充而非替代。  作者 | D">
+<meta property="og:locale" content="zh_CN">
+<meta property="og:image" content="https://cors.mhuig.top/?r=https://juejin.cn&url=https://p9-xtjj-sign.byteimg.com/tos-cn-i-73owjymdk6/f2e49081884040538871980c2d8b57e1~tplv-73owjymdk6-jj-mark-v1:0:0:0:0:5o6Y6YeR5oqA5pyv56S-5Yy6IEAgQmFpaGFpX0lEUA==:q75.awebp?rk3s=f64ab15b&amp;x-expires=1798768794&amp;x-signature=53ZS2fYSj24FmeHVKj1VqhH30zA%3D">
+<meta property="og:image" content="https://cors.mhuig.top/?r=https://juejin.cn&url=https://p9-xtjj-sign.byteimg.com/tos-cn-i-73owjymdk6/8fb931d058d3471f8ac5879b65e42974~tplv-73owjymdk6-jj-mark-v1:0:0:0:0:5o6Y6YeR5oqA5pyv56S-5Yy6IEAgQmFpaGFpX0lEUA==:q75.awebp?rk3s=f64ab15b&amp;x-expires=1798768794&amp;x-signature=r1%2BZ93FjUBsabjiLzYxtMW723vg%3D">
+<meta property="og:image" content="https://cors.mhuig.top/?r=https://juejin.cn&url=https://p9-xtjj-sign.byteimg.com/tos-cn-i-73owjymdk6/aeff9089d2a74c2aa53af0d7592ecd43~tplv-73owjymdk6-jj-mark-v1:0:0:0:0:5o6Y6YeR5oqA5pyv56S-5Yy6IEAgQmFpaGFpX0lEUA==:q75.awebp?rk3s=f64ab15b&amp;x-expires=1798768794&amp;x-signature=%2BJQhkdM2RAYCwrpEclchjt33nC4%3D">
+<meta property="og:image" content="https://cors.mhuig.top/?r=https://juejin.cn&url=https://p9-xtjj-sign.byteimg.com/tos-cn-i-73owjymdk6/dd642cd55a0d4094a027f651a93e691d~tplv-73owjymdk6-jj-mark-v1:0:0:0:0:5o6Y6YeR5oqA5pyv56S-5Yy6IEAgQmFpaGFpX0lEUA==:q75.awebp?rk3s=f64ab15b&amp;x-expires=1798768794&amp;x-signature=WLvFyIhqxTGzBdgKSf4nTVxSldQ%3D">
+<meta property="og:image" content="https://cors.mhuig.top/?r=https://juejin.cn&url=https://p9-xtjj-sign.byteimg.com/tos-cn-i-73owjymdk6/7012875c18374a15b59df95793a4882e~tplv-73owjymdk6-jj-mark-v1:0:0:0:0:5o6Y6YeR5oqA5pyv56S-5Yy6IEAgQmFpaGFpX0lEUA==:q75.awebp?rk3s=f64ab15b&amp;x-expires=1798768794&amp;x-signature=sk%2F6hYhBJ74SEr9L2dRVJJTjBlc%3D">
+<meta property="article:published_time" content="2026-12-25T01:59:54.000Z">
+<meta property="article:modified_time" content="2026-12-25T01:59:54.000Z">
+<meta property="article:author" content="MHuiG">
+<meta property="article:tag" content="媒体">
+<meta property="article:tag" content="掘金">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:image" content="https://cors.mhuig.top/?r=https://juejin.cn&url=https://p9-xtjj-sign.byteimg.com/tos-cn-i-73owjymdk6/f2e49081884040538871980c2d8b57e1~tplv-73owjymdk6-jj-mark-v1:0:0:0:0:5o6Y6YeR5oqA5pyv56S-5Yy6IEAgQmFpaGFpX0lEUA==:q75.awebp?rk3s=f64ab15b&amp;x-expires=1798768794&amp;x-signature=53ZS2fYSj24FmeHVKj1VqhH30zA%3D">
+  
+  
+
+  <!-- feed -->
+  
+    <link rel="alternate" href="/atom.xml" title="RSSBOX" type="application/atom+xml">
+  
+
+  
+    
+<link rel="stylesheet" href="/css/main.css">
+
+  
+
+  
+
+  
+
+  
+
+
+  
+</head>
+
+<body>
+  
+
+
+
+
+  <div class="l_body" id="start">
+    <aside class="l_left" layout="post">
+    
+
+
+<header class="header">
+
+<div class="logo-wrap"><a class="avatar" target="_blank" rel="noopener" href="https://mhuig.top/"><div class="bg" style="opacity:0;background-image:url(https://static.mhuig.top/gh/cdn-x/placeholder@1.0.2/avatar/round/rainbow64@3x.webp);"></div><img no-lazy class="avatar" src="/avatar.png" onerror="javascript:this.classList.add('error');this.src='https://static.mhuig.top/gh/cdn-x/placeholder@1.0.1/image/2659360.svg';"></a><a class="title" href="/"><div class="main">RSSBOX</div><div class="sub normal cap">MHuiGのRSS订阅</div><div class="sub hover cap" style="opacity:0">rssbox.mhuig.top</div></a></div>
+<nav class="menu dis-select"><a class="nav-item active" href="/">RSS</a><a class="nav-item" target="_blank" rel="noopener" href="https://blog.mhuig.top/">博客</a><a class="nav-item" target="_blank" rel="noopener" href="https://mhuig.top/">关于</a></nav></header>
+
+<div class="widgets">
+
+<div class="widget-wrap single" id="toc"><div class="widget-header cap dis-select"><span class="name">本文目录</span></div><div class="widget-body fs14"><div class="doc-tree active"><ol class="toc"><li class="toc-item toc-level-2"><a class="toc-link"><span class="toc-text">01 什么是 JEPA</span></a><ol class="toc-child"><li class="toc-item toc-level-3"><a class="toc-link"><span class="toc-text">1.1 JEPA 是什么（一句话精确定义）</span></a></li><li class="toc-item toc-level-3"><a class="toc-link"><span class="toc-text">1.2 JEPA 的发展历程：如何向 “世界模型” 方向演进</span></a><ol class="toc-child"><li class="toc-item toc-level-4"><a class="toc-link"><span class="toc-text">1.2.1 核心动因：跳出 “生成下一个词元 &#x2F; 像素” 的范式</span></a></li><li class="toc-item toc-level-4"><a class="toc-link"><span class="toc-text">1.2.2 关键实践里程碑时间线（概览）</span></a></li></ol></li><li class="toc-item toc-level-3"><a class="toc-link"><span class="toc-text">1.3 JEPA、LLM、扩散模型与 VLM 的本质区别是什么？</span></a><ol class="toc-child"><li class="toc-item toc-level-4"><a class="toc-link"><span class="toc-text">1.3.1 JEPA 与 LLM（大语言模型）</span></a></li><li class="toc-item toc-level-4"><a class="toc-link"><span class="toc-text">1.3.2 JEPA 与扩散模型</span></a></li><li class="toc-item toc-level-4"><a class="toc-link"><span class="toc-text">1.3.3 JEPA 与 VLM（视觉语言模型）</span></a></li></ol></li><li class="toc-item toc-level-3"><a class="toc-link"><span class="toc-text">1.4 为何 JEPA 能支撑那些 LLM &#x2F; 扩散模型难以实现的 “复杂” 应用场景</span></a></li></ol></li><li class="toc-item toc-level-2"><a class="toc-link"><span class="toc-text">02 应用场景 1（金融领域）：面向多资产风险与情景推演的市场「世界模型」</span></a><ol class="toc-child"><li class="toc-item toc-level-3"><a class="toc-link"><span class="toc-text">2.1 问题痛点</span></a></li><li class="toc-item toc-level-3"><a class="toc-link"><span class="toc-text">2.2 基于 JEPA 的解决方案</span></a></li><li class="toc-item toc-level-3"><a class="toc-link"><span class="toc-text">2.3 可实现的「复杂能力」</span></a></li><li class="toc-item toc-level-3"><a class="toc-link"><span class="toc-text">2.4 JEPA 的适配优势</span></a></li></ol></li><li class="toc-item toc-level-2"><a class="toc-link"><span class="toc-text">03 应用场景 2（医疗领域）：用于病情恶化预测与治疗规划的 ICU 患者病程轨迹模型</span></a><ol class="toc-child"><li class="toc-item toc-level-3"><a class="toc-link"><span class="toc-text">3.1 问题痛点</span></a><ol class="toc-child"><li class="toc-item toc-level-4"><a class="toc-link"><span class="toc-text">基于 JEPA 的解决方案</span></a></li></ol></li><li class="toc-item toc-level-3"><a class="toc-link"><span class="toc-text">3.2 可解决的核心问题</span></a></li><li class="toc-item toc-level-3"><a class="toc-link"><span class="toc-text">3.3 JEPA 的适配优势</span></a></li></ol></li><li class="toc-item toc-level-2"><a class="toc-link"><span class="toc-text">04 应用场景 3（教育领域）：面向个性化内容编排与实时互动支持的学生学习世界模型</span></a><ol class="toc-child"><li class="toc-item toc-level-3"><a class="toc-link"><span class="toc-text">3.1 问题痛点</span></a></li><li class="toc-item toc-level-3"><a class="toc-link"><span class="toc-text">3.2 基于 JEPA 的解决方案</span></a></li><li class="toc-item toc-level-3"><a class="toc-link"><span class="toc-text">3.3 可解决的问题</span></a></li><li class="toc-item toc-level-3"><a class="toc-link"><span class="toc-text">3.4 JEPA 的适配优势</span></a></li></ol></li><li class="toc-item toc-level-2"><a class="toc-link"><span class="toc-text">05 实用指南：什么时候该用 JEPA，什么时候不该用</span></a></li></ol></div></div></div>
+
+
+</div>
+<footer class="footer dis-select"><div class="social-wrap"><a class="social" href="https://github.com/MHuiG" target="_blank" rel="external nofollow noopener noreferrer"><img class="lazy" src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAABGdBTUEAALGPC/xhBQAAADhlWElmTU0AKgAAAAgAAYdpAAQAAAABAAAAGgAAAAAAAqACAAQAAAABAAAAAaADAAQAAAABAAAAAQAAAADa6r/EAAAAC0lEQVQIHWNgAAIAAAUAAY27m/MAAAAASUVORK5CYII=" data-src="https://static.mhuig.top/gh/cdn-x/placeholder@1.0.3/social/08a41b181ce68.svg"></a><a class="social" href="https://music.163.com/#/user/home?id=63035382" target="_blank" rel="external nofollow noopener noreferrer"><img class="lazy" src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAABGdBTUEAALGPC/xhBQAAADhlWElmTU0AKgAAAAgAAYdpAAQAAAABAAAAGgAAAAAAAqACAAQAAAABAAAAAaADAAQAAAABAAAAAQAAAADa6r/EAAAAC0lEQVQIHWNgAAIAAAUAAY27m/MAAAAASUVORK5CYII=" data-src="https://static.mhuig.top/gh/cdn-x/placeholder@1.0.3/social/3845874.svg"></a><a class="social" href="/contact/" rel="noopener noreferrer"><img class="lazy" src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAABGdBTUEAALGPC/xhBQAAADhlWElmTU0AKgAAAAgAAYdpAAQAAAABAAAAGgAAAAAAAqACAAQAAAABAAAAAaADAAQAAAABAAAAAQAAAADa6r/EAAAAC0lEQVQIHWNgAAIAAAUAAY27m/MAAAAASUVORK5CYII=" data-src="https://static.mhuig.top/gh/cdn-x/placeholder@1.0.3/social/a1b00e20f425d.svg"></a></div></footer>
+
+    </aside>
+    <div class="l_main">
+      
+
+      
+
+
+<div class="bread-nav fs12"><div id="breadcrumb"><a class="cap breadcrumb" href="/">主页</a><span class="sep"></span><a class="cap breadcrumb" href="/">文章</a><span class="sep"></span><a class="cap breadcrumb-link" href="/categories/%E5%AA%92%E4%BD%93/">媒体</a> <span class="sep"></span> <a class="cap breadcrumb-link" href="/categories/%E5%AA%92%E4%BD%93/%E6%8E%98%E9%87%91/">掘金</a></div><div id="post-meta">发布于&nbsp;<time datetime="2026-12-25T01:59:54.000Z">2026-12-25</time></div></div>
+
+<article class="content md post">
+<h1 class="article-title"><span>JEPA 技术综述</span></h1>
+<div>
+<blockquote>
+<p><strong>编者按：</strong> 当大模型与扩散模型已能生成逼真内容时，AI 是否还应把大量算力花在“重构像素/词元”上？面向真实世界的预测、规划与实时理解，是否需要一种不同的建模范式？</p>
+<p>今天为大家带来的文章，作者的观点是：JEPA（联合嵌入预测架构）的核心不是重构原始输入，而是在嵌入空间中预测缺失或未来的抽象表征，因此更适合低延迟、高数据效率的预测与规划任务，是对 LLM 与扩散模型的补充而非替代。</p>
+</blockquote>
+<p><strong>作者 | DataOps Labs &amp; Ayyanar Jeyakrishnan (AJ)</strong></p>
+<p><strong>编译 | 岳扬</strong></p>
+<h2 data-id="heading-0">01 什么是 JEPA</h2>
+<p>JEPA（联合嵌入预测架构，Joint-Embedding Predictive Architecture）本质上是模型训练预测目标的一次范式转变：它不再以重构原始输入（词元、像素、波形）为目标，而是预测世界中缺失或未来部分的抽象表征（嵌入）。这一改动看似不大，带来的连锁影响却不小：JEPA 范式的系统通常效率更高、鲁棒性更强，更适配预测、规划与实时理解等任务 —— 尤其是在无需精确重构、甚至精确重构反而有害的场景下。</p>
+<p><img class="lazy" alt="图片" loading="lazy" referrerpolicy="no-referrer" src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAABGdBTUEAALGPC/xhBQAAADhlWElmTU0AKgAAAAgAAYdpAAQAAAABAAAAGgAAAAAAAqACAAQAAAABAAAAAaADAAQAAAABAAAAAQAAAADa6r/EAAAAC0lEQVQIHWNgAAIAAAUAAY27m/MAAAAASUVORK5CYII=" data-src="https://cors.mhuig.top/?r=https://juejin.cn&url=https://p9-xtjj-sign.byteimg.com/tos-cn-i-73owjymdk6/f2e49081884040538871980c2d8b57e1~tplv-73owjymdk6-jj-mark-v1:0:0:0:0:5o6Y6YeR5oqA5pyv56S-5Yy6IEAgQmFpaGFpX0lEUA==:q75.awebp?rk3s=f64ab15b&amp;x-expires=1798768794&amp;x-signature=53ZS2fYSj24FmeHVKj1VqhH30zA%3D"></p>
+<p>JEPA 架构的演进历程：从概念到多模态智能 (2022-2025)</p>
+<h3 data-id="heading-1">1.1 JEPA 是什么（一句话精确定义）</h3>
+<p>JEPA 系统包含两个必不可少的可学习组件：</p>
+<p>● 编码器（Encoder）：将观测数据（图像 / 视频 / 音频 / 文本 / 传感器数据）映射为表征（嵌入）。</p>
+<p>● 预测器（Predictor）：在嵌入空间中预测该观测数据中缺失、被掩码或未来部分的表征 —— 预测过程在嵌入空间完成，而非像素 / 词元空间。</p>
+<p>关键在于，JEPA 通常会引入防坍缩机制（anti-collapse mechanisms）（例如 EMA 目标编码器、对比损失、方差正则化），避免嵌入退化为毫无信息量的常数 —— 这是联合嵌入学习中一种已知的典型失效模式。</p>
+<p>从概念层面可以总结为：</p>
+<p>“预测的是语义与状态，而非原始字节。”</p>
+<p><img class="lazy" alt="图片" loading="lazy" referrerpolicy="no-referrer" src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAABGdBTUEAALGPC/xhBQAAADhlWElmTU0AKgAAAAgAAYdpAAQAAAABAAAAGgAAAAAAAqACAAQAAAABAAAAAaADAAQAAAABAAAAAQAAAADa6r/EAAAAC0lEQVQIHWNgAAIAAAUAAY27m/MAAAAASUVORK5CYII=" data-src="https://cors.mhuig.top/?r=https://juejin.cn&url=https://p9-xtjj-sign.byteimg.com/tos-cn-i-73owjymdk6/8fb931d058d3471f8ac5879b65e42974~tplv-73owjymdk6-jj-mark-v1:0:0:0:0:5o6Y6YeR5oqA5pyv56S-5Yy6IEAgQmFpaGFpX0lEUA==:q75.awebp?rk3s=f64ab15b&amp;x-expires=1798768794&amp;x-signature=r1%2BZ93FjUBsabjiLzYxtMW723vg%3D"></p>
+<p>JEPA 架构：从多模态输入到嵌入预测与应用的信息流向</p>
+<h3 data-id="heading-2">1.2 JEPA 的发展历程：如何向 “世界模型” 方向演进</h3>
+<h4 data-id="heading-3">1.2.1 核心动因：跳出 “生成下一个词元 / 像素” 的范式</h4>
+<p>JEPA 由 Yann LeCun 推动普及，其背后承载着更宏大的研究目标：构建能够学习世界内部规律、可高效完成预测与规划的 AI 系统，而非仅仅生成在输入空间中看似合理的输出。学界对“以重构为核心的、重度依赖重构任务的（reconstruction-heavy）”训练目标的主要批评在于，它迫使模型把宝贵的计算容量浪费在了高熵细节（比如一字不差的精确措辞、图像里的纹理噪点）上，而这些细节对于实现真正的智能或辅助决策来说，其实根本没必要。</p>
+<h4 data-id="heading-4">1.2.2 关键实践里程碑时间线（概览）</h4>
+<p>● <strong>2022 年：</strong> JEPA 被正式提出，确立为自监督学习与世界建模领域的基础研究方向（在相关立场论文、愿景论文与公开演讲中系统阐述）。</p>
+<p>● <strong>2023 年：</strong> I-JEPA 验证了通过嵌入空间预测实现图像表征学习的可行性，彻底规避了像素空间生成带来的算力开销。</p>
+<p>● <strong>2024 年：</strong> V-JEPA 将这一技术思路拓展至视频与时序预测领域，推动 JEPA 正式向 “世界模型” 学习（“world model” learning）方向演进。</p>
+<p>● <strong>2025 年：</strong> 技术快速规模化落地：</p>
+<p>● V-JEPA 2 将视频 JEPA 预训练拓展至互联网级别的数据规模，验证了其在场景理解、状态预测与任务规划上的能力，仅需少量交互数据做后训练即可支持机器人操控任务。</p>
+<p>● LLM-JEPA 将 JEPA 范式的嵌入目标（embedding objective）引入语言模型训练流程，在保留原生生成能力的同时，显著提升了模型泛化性与鲁棒性。</p>
+<p>● VL-JEPA 提出视觉 - 语言 JEPA 架构，通过预测文本嵌入而非端到端生成词元实现多模态对齐，支持选择性解码，运行效率大幅提升。</p>
+<p>● 语音分词等垂直专业领域也开始涌现基于 JEPA 编码器的技术方案。</p>
+<p><img class="lazy" alt="图片" loading="lazy" referrerpolicy="no-referrer" src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAABGdBTUEAALGPC/xhBQAAADhlWElmTU0AKgAAAAgAAYdpAAQAAAABAAAAGgAAAAAAAqACAAQAAAABAAAAAaADAAQAAAABAAAAAQAAAADa6r/EAAAAC0lEQVQIHWNgAAIAAAUAAY27m/MAAAAASUVORK5CYII=" data-src="https://cors.mhuig.top/?r=https://juejin.cn&url=https://p9-xtjj-sign.byteimg.com/tos-cn-i-73owjymdk6/aeff9089d2a74c2aa53af0d7592ecd43~tplv-73owjymdk6-jj-mark-v1:0:0:0:0:5o6Y6YeR5oqA5pyv56S-5Yy6IEAgQmFpaGFpX0lEUA==:q75.awebp?rk3s=f64ab15b&amp;x-expires=1798768794&amp;x-signature=%2BJQhkdM2RAYCwrpEclchjt33nC4%3D"></p>
+<p>JEPA 架构演进历程：从概念提出到多模态智能（2022-2025）</p>
+<p><strong>（译者注：</strong> <strong>以下是</strong> <strong>2026 年进展</strong> <strong>，属于 vibe 内容，经译者校对</strong> <strong>）</strong></p>
+<ol>
+<li>
+<p>2026 年 3 月 13 日 — LeWorldModel：提出从原始像素端到端训练 JEPA 世界模型，结合潜在状态预测与 SIGReg 正则化，在不依赖大型预训练视觉编码器的情况下学习环境动态，为轻量级世界模型提供了新方案。</p>
+</li>
+<li>
+<p>2026 年 3 月 16 日 — V-JEPA 2.1：Meta FAIR 发布升级版本，引入稠密预测损失、编码器多层深度自监督、图像与视频多模态 tokenizer，并验证模型规模和训练数据扩展的收益，重点提升空间细节与时空一致性。</p>
+</li>
+<li>
+<p>2026 年 6 月 25 日 — JEPA 世界模型泛化理论：研究者提出 JEPA 世界模型的泛化理论，尝试建立预训练误差与下游规划性能之间的联系，为理解潜在空间预测何时能够支持可靠规划提供理论基础。</p>
+</li>
+<li>
+<p>2026 年 7 月 28 日 — INTACT：提出意图到动作（Intent-to-Action）世界模型，直接学习如何将目标状态变化转化为动作，减少部署时对大量候选动作进行搜索的需求。**</p>
+</li>
+<li>
+<p>2026 年 9 月 28 日 — FlexiWorld：探索多时间尺度的动作块预测，使世界模型能够根据任务需求灵活调整动作序列长度，改善不同时间跨度下的预测与规划。</p>
+</li>
+<li>
+<p>2026 年 10 月 5 日 — H-JEPA：提出分层 JEPA 世界模型，通过多个层级预测不同时间跨度的未来状态，将长期目标分解为短期规划任务，提升长时序视觉规划能力。</p>
+</li>
+<li>
+<p>2026 年 10 月 29 日 — JEPA 与 Platonic Representation Hypothesis：研究不同模态的 JEPA 是否能够学习具有共同结构的潜在表征，并从理论上探索跨模态表征对齐的条件。</p>
+</li>
+<li>
+<p>2026 年 11 月 16 日 — SADL：研究表征坍塌问题，分析投影头所要求的表征差异与编码器能够保留并提供的表征差异之间的关系，提出按需约束编码器的正则化方法，以提高 JEPA 训练稳定性。</p>
+</li>
+<li>
+<p>2026 年 11 月 30 日 — StepJEPA：将 JEPA 的潜在空间预测思想扩展到语言模型的逐步推理，让模型在潜在表征空间预测推理步骤，探索自适应计算与潜在推理的新范式。</p>
+</li>
+</ol>
+<h3 data-id="heading-5">1.3 JEPA、LLM、扩散模型与 VLM 的本质区别是什么？</h3>
+<p>比较这些模型家族最清晰的方式，是看它们各自在优化什么，以及「预测」（prediction）发生在哪里。</p>
+<h4 data-id="heading-6">1.3.1 JEPA 与 LLM（大语言模型）</h4>
+<p>LLM 通常采用自回归的下一个词元预测（next-token prediction）进行训练（在词元空间上做交叉熵损失）。这迫使模型必须同时建模：</p>
+<p>● 语义（含义）</p>
+<p>● 加上表层的遣词造句（具体用词、风格、标点）</p>
+<p>● 再加上长跨度的格式规律</p>
+<p>JEPA 把预测放在嵌入空间里做，于是多种说得通的表层表达可以落到相近的表征上，同义改写带来的惩罚被压低了，模型更在意的是语义上那些不变的东西。</p>
+<p>LLM-JEPA 之所以重要，是因为它证明了即使在经典的 LLM 训练框架内，JEPA 仍然有价值：在训练大语言模型（LLM）时，如果在原本“预测下一个词”的损失函数之外，再额外加上一项“在嵌入（语义）空间做预测”的损失，不仅能全面提升模型在各种数据集上的表现和抗干扰能力，而且完全不需要改动或放弃模型原本用来生成文本的核心目标。</p>
+<h4 data-id="heading-7">1.3.2 JEPA 与扩散模型</h4>
+<p>扩散模型本质上是迭代式去噪器，训练目标是在输入空间【或潜在空间（latent space），但仍以重构为重点】中逆转噪声过程。它们擅长：</p>
+<p>● 高保真生成（图像、音频、视频）</p>
+<p>● 丰富的样本多样性</p>
+<p>但它们通常：</p>
+<p>● 推理速度较慢（需要大量去噪步骤）</p>
+<p>● 与决策场景中 “只预测重要信息” 的目标契合度较低</p>
+<p>JEPA 关注可预测的结构以及与任务相关的抽象信息。它不去生成像素，而是预测表征，因此更适合快速估计 “世界状态” 和进行规划，尤其适用于流式场景（streaming settings）。</p>
+<h4 data-id="heading-8">1.3.3 JEPA 与 VLM（视觉语言模型）</h4>
+<p>经典 VLM 通常由视觉编码器加自回归语言解码器组成，用于输出 token（图像描述、视觉问答、指令遵循）。这种架构能力强大，但成本较高：即使只需要做出语义判断，也需要承担 token 生成的开销。</p>
+<p>VL-JEPA 改变了监督目标：它预测文本嵌入，而不是 token，并且仅在必须输出文本时使用轻量级解码器。这实现了 “选择性解码（selective decoding）” —— 只在必要时解码。据报告，该方法能够显著减少解码运算，同时保持性能。</p>
+<p><img class="lazy" alt="图片" loading="lazy" referrerpolicy="no-referrer" src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAABGdBTUEAALGPC/xhBQAAADhlWElmTU0AKgAAAAgAAYdpAAQAAAABAAAAGgAAAAAAAqACAAQAAAABAAAAAaADAAQAAAABAAAAAQAAAADa6r/EAAAAC0lEQVQIHWNgAAIAAAUAAY27m/MAAAAASUVORK5CYII=" data-src="https://cors.mhuig.top/?r=https://juejin.cn&url=https://p9-xtjj-sign.byteimg.com/tos-cn-i-73owjymdk6/dd642cd55a0d4094a027f651a93e691d~tplv-73owjymdk6-jj-mark-v1:0:0:0:0:5o6Y6YeR5oqA5pyv56S-5Yy6IEAgQmFpaGFpX0lEUA==:q75.awebp?rk3s=f64ab15b&amp;x-expires=1798768794&amp;x-signature=WLvFyIhqxTGzBdgKSf4nTVxSldQ%3D"></p>
+<p>全面对比：JEPA、LLM、扩散模型与 VLM 在 10 个关键维度上的差异</p>
+<h3 data-id="heading-9">1.4 为何 JEPA 能支撑那些 LLM / 扩散模型难以实现的 “复杂” 应用场景</h3>
+<p>当应用场景具备以下特征时，JEPA 的优势就会尤为凸显：</p>
+<p>● <strong>多对一的目标性质。</strong> 存在多种合理的输出形式（如同义转述、不同的解释说法、几种都成立的不同动作）。在 token 空间上计算的损失函数会将它们判定为不同结果，而嵌入空间则可将其视为 “足够相近”。</p>
+<p>● <strong>实时与流式的约束。</strong> 若需要持续更新对状态的感知（如视频流、市场行情、ICU 生命体征监测），自回归解码会成为性能瓶颈，JEPA 模式的连续嵌入流更适配这类场景。</p>
+<p>● 规划 / 控制 / “假设推演” 仿真。以动作为条件、预测未来状态嵌入的世界模型，无需生成完整未来帧即可实现规划（planning）。V-JEPA 2 及 JEPA 世界模型都明确强调了这一优势。</p>
+<p>● <strong>把多模态融合作为核心需求。</strong> JEPA 天然支持对同一底层现实的多 “视角” 表征（例如文本 + 代码、视频 + 动作、音频 + 类转录语义）。</p>
+<h2 data-id="heading-10">02 应用场景 1（金融领域）：面向多资产风险与情景推演的市场「世界模型」</h2>
+<h3 data-id="heading-11">2.1 问题痛点</h3>
+<p>在现代金融领域，最具挑战的并非 “撰写报告” 等类型的任务，而是在多重约束条件下完成状态估计与规划（state estimation and planning）：</p>
+<p>● 市场状态切换（风险偏好 / 风险规避）</p>
+<p>● 非线性的跨资产风险传导</p>
+<p>● 多模态信号相互冲突（价格、新闻、宏观数据、持仓头寸（译者注：它就是你现在手里还“拿着”、还没有卖掉的资产（比如股票、基金、期货等）的数量或金额。））</p>
+<p>LLM 可以完成新闻摘要，但在持续状态追踪、量化市场状态预测上能力薄弱。扩散模型的设计逻辑也与数值型时间序列规划场景天然不适配。</p>
+<h3 data-id="heading-12">2.2 基于 JEPA 的解决方案</h3>
+<p>构建多模态的市场状态嵌入（market state embedding）：</p>
+<p>● <strong>多路编码器分别处理：</strong> 价格 / 波动率曲面、订单簿特征、宏观指标、新闻嵌入</p>
+<p>● JEPA 预测器的训练目标是预测下一时刻嵌入（或被掩码的片段），而非重建全部原始输入</p>
+<h3 data-id="heading-13">2.3 可实现的「复杂能力」</h3>
+<p>● <strong>尾部风险预警</strong>：在传统指标显现异常前，通过捕捉嵌入漂移，提前识别相关性结构失效的信号</p>
+<p>● <strong>反事实情景模拟</strong>：向预测器注入「行动变量」条件（如降息 / 加息、大宗商品价格冲击），推演市场嵌入的演化路径</p>
+<p>● <strong>把</strong> <strong>投资组合再平衡</strong> <strong>当做一个规划问题来做</strong>：通过选择对冲、调仓等操作，最小化当前状态与「目标风险状态」嵌入的距离</p>
+<h3 data-id="heading-14">2.4 JEPA 的适配优势</h3>
+<p>JEPA 预测的是嵌入表征，聚焦的是市场中稳定的结构性规律（比如风险偏好 / 风险规避这类整体市场状态），而非逐笔交易层面充满随机噪声的微观波动。</p>
+<p>流式嵌入可实现低延迟的状态追踪，无需承担自回归文本生成的算力开销。</p>
+<h2 data-id="heading-15">03 应用场景 2（医疗领域）：用于病情恶化预测与治疗规划的 ICU 患者病程轨迹模型</h2>
+<h3 data-id="heading-16">3.1 问题痛点</h3>
+<p>ICU 场景具备强多模态与时序特征：</p>
+<p>● 波形数据（心电图）、生命体征、实验室检查结果、用药信息、护理记录、影像资料</p>
+<p>● 预警必须满足低延迟、低误报要求</p>
+<p>● 临床干预属于典型的序列规划问题</p>
+<h4 data-id="heading-17">基于 JEPA 的解决方案</h4>
+<p>采用基于 JEPA 的多信号编码器搭配预测器，对患者状态的演化过程建模。</p>
+<p>针对生理波形这类信号，JEPA 可将表征学习与重建任务解耦开来，学习到鲁棒性更强的语义特征。</p>
+<p>沿用 V-JEPA 2 的设计思路，进一步拓展到以动作为条件的预测：以临床干预（血管升压药剂量、补液冲击量、呼吸机参数设置）为条件，预测未来的患者状态嵌入。</p>
+<h3 data-id="heading-18">3.2 可解决的核心问题</h3>
+<p>● <strong>更早的病情恶化预警：</strong> 将预测的未来嵌入与实际观测到的嵌入漂移进行比对，提前发现病情异常</p>
+<p>● <strong>治疗方案的「假设推演」评估：</strong> 模拟不同的干预序列，筛选出最能推动患者状态向健康目标嵌入靠拢的方案</p>
+<p>● <strong>缓解报警疲劳：</strong> 采用嵌入层面的语义变化检测，替代原始阈值触发的报警机制</p>
+<h3 data-id="heading-19">3.3 JEPA 的适配优势</h3>
+<p>ICU 监测本质上是流式 + 预测型任务。</p>
+<p>临床决策依赖的是患者的潜在状态与发展趋势，JEPA 无需将算力浪费在重建原始波形、像素这类底层数据上。</p>
+<h2 data-id="heading-20">04 应用场景 3（教育领域）：面向个性化内容编排与实时互动支持的学生学习世界模型</h2>
+<h3 data-id="heading-21">3.1 问题痛点</h3>
+<p>规模化教育要求能够预测：</p>
+<p>● 谁此刻感到困惑</p>
+<p>● 谁将在下周退课</p>
+<p>● 什么样的内容顺序能让这位学习者获得最大程度的掌握</p>
+<p>大多数学习平台都属于被动响应模式（仅事后通过测验分数评估学习效果）。大语言模型家教可以讲解知识点，但如果没有反馈闭环，通常无法可靠预判一段讲解是否能真正被某个具体学生吸收。</p>
+<h3 data-id="heading-22">3.2 基于 JEPA 的解决方案</h3>
+<p>基于多模态信号构建学生状态嵌入向量（student state embedding）：</p>
+<p>● 交互日志（任务时长、重试次数、提示（hint）使用情况）</p>
+<p>● 测评作答结果</p>
+<p>在实时课堂这类场景下，可以额外加入从摄像头画面和麦克风声音里提取的“学生投入度特征”（这里要的不是原始视频流本身，而是从里面抽出来的特征：视线有没有离开屏幕、头部姿态、是不是皱眉、说话时长和语调、回答前的停顿、旁边有没有人在讲话。）。</p>
+<p>通过预测器，基于不同 “干预动作”（译者注：这是教学干预：布置练习集 A 还是 B、给视频还是仿真、给提示还是给完整范例。） 预测未来的学生状态嵌入向量：</p>
+<p>● 布置习题集 A 或习题集 B</p>
+<p>● 播放讲解视频或开展模拟演示</p>
+<p>● 给出提示引导或展示完整解题示例</p>
+<p>这一思路将个性化学习转化为规划问题：选择能让学生状态与目标掌握度嵌入向量距离最小的动作。</p>
+<h3 data-id="heading-23">3.3 可解决的问题</h3>
+<p>● 跨数周的自适应课程规划（而非仅不断推荐下一道题目）。</p>
+<p>● <strong>实时课堂辅助：</strong> 当嵌入向量发生剧烈偏移（即困惑度骤升）时，触发选择性干预（思路类似 VL-JEPA 中的选择性解码）。</p>
+<p>● <strong>分组优化：</strong> 基于学生嵌入向量预测小组学习成果嵌入，以此组建团队实现学习效果最大化。</p>
+<h3 data-id="heading-24">3.4 JEPA 的适配优势</h3>
+<p>教育场景具有时序性、多模态和干预驱动的特点。</p>
+<p>JEPA 可直接在隐空间中支持 “策略搜索”（选择下一步最优动作），而非仅能生成讲解内容。</p>
+<h2 data-id="heading-25">05 实用指南：什么时候该用 JEPA，什么时候不该用</h2>
+<p><strong>JEPA 适用于以下场景：</strong></p>
+<p>● 核心需求为预测与规划（prediction/planning），而非原生内容生成</p>
+<p>● 存在多种有效输出，语义优先级高于表层形式</p>
+<p>● 需要流式理解能力与低延迟响应</p>
+<p>● 希望通过自监督（self-supervision）提升样本效率（sample efficiency）</p>
+<p><strong>JEPA 不适用于以下场景：</strong></p>
+<p>● 核心交付物为高保真生成内容（照片级写实图像、电影级视频）→ 扩散模型更具优势</p>
+<p>● 核心任务是开放式长文本生成 → 大语言模型更具优势</p>
+<p>● 需要强大的指令遵循、工具调用与长推理链路 → 现有大语言模型生态更为成熟（不过混合架构正逐步兴起）</p>
+<p><img class="lazy" alt="图片" loading="lazy" referrerpolicy="no-referrer" src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAABGdBTUEAALGPC/xhBQAAADhlWElmTU0AKgAAAAgAAYdpAAQAAAABAAAAGgAAAAAAAqACAAQAAAABAAAAAaADAAQAAAABAAAAAQAAAADa6r/EAAAAC0lEQVQIHWNgAAIAAAUAAY27m/MAAAAASUVORK5CYII=" data-src="https://cors.mhuig.top/?r=https://juejin.cn&url=https://p9-xtjj-sign.byteimg.com/tos-cn-i-73owjymdk6/7012875c18374a15b59df95793a4882e~tplv-73owjymdk6-jj-mark-v1:0:0:0:0:5o6Y6YeR5oqA5pyv56S-5Yy6IEAgQmFpaGFpX0lEUA==:q75.awebp?rk3s=f64ab15b&amp;x-expires=1798768794&amp;x-signature=sk%2F6hYhBJ74SEr9L2dRVJJTjBlc%3D"></p>
+<p>多维度能力对比：JEPA vs 大语言模型 vs 扩散模型 vs 视觉语言模型</p>
+<p>总体而言，JEPA 的定位是补充而非替代：大语言模型与扩散模型仍是高质量生成任务的最优选择，而 JEPA 则为需要在真实世界中以低延迟、高数据效率完成理解与规划的系统，提供具备预测能力的多模态基础架构。</p>
+<p><strong>原文链接：</strong></p>
+<p><a href="https://link.juejin.cn/?target=https%3A%2F%2Fblog.dataopslabs.com%2Fjepa-joint-embedding-predictive-architecture-overview" ref="nofollow noopener noreferrer" target="_blank" title="https://blog.dataopslabs.com/jepa-joint-embedding-predictive-architecture-overview" rel="external nofollow noopener noreferrer">blog.dataopslabs.com/jepa-joint-…</a></p>
+</div>
+
+<div>
+<div class="tag-plugin link dis-select"><a class="link-card plain" title="JEPA 技术综述" href="https://juejin.cn/post/7722767952168419364" target="_blank" rel="external nofollow noopener noreferrer"><div class="left"><span class="title">JEPA 技术综述</span><span class="desc fs12">https://juejin.cn/post/7722767952168419364</span></div><div class="right"><div class="lazy img" data-bg="https://static.mhuig.top/gh/cdn-x/placeholder@1.0.1/link/8f277b4ee0ecd.svg"></div></div></a></div>
+</div>
+
+
+
+<div class="article-footer reveal fs14"><section id="license"><div class="header"><span>许可协议</span></div><div class="body"><p>本文采用 <a target="_blank" rel="external nofollow noopener noreferrer" href="https://github.com/me-shaon/GLWTPL/blob/master/translations/LICENSE_zh-CN">GLWT（Good Luck With That，祝你好运）公共许可证</a> 许可协议。</p>
+</div></section></div>
+
+</article>
+
+<div class="related-wrap reveal" id="read-next"><section class="header cap theme"><span>接下来阅读</span></section><section class="body fs14"><a id="next" href="/rss/a7607a07.html">Datasette-Sparklines 0.1<span class="note">较早</span></a><div class="line"></div><a id="prev" href="/rss/e6ef2a6e.html">怀旧手记 | WorkPad 与 Handspring：此 Palm 非彼 Palm<span class="note">较新</span></a></section></div>
+
+
+<div class="related-wrap reveal" id="related-posts">
+    <section class="header">
+      <div class="title cap theme">您可能感兴趣的文章</div>
+    </section>
+    <section class="body">
+    <div class="related-posts"><a class="item" href="/rss/37894f15.html" title="2026俊劫年总：跳槽、买房、养孩子、转全栈"><div class="img"><img class="lazy" src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAABGdBTUEAALGPC/xhBQAAADhlWElmTU0AKgAAAAgAAYdpAAQAAAABAAAAGgAAAAAAAqACAAQAAAABAAAAAaADAAQAAAABAAAAAQAAAADa6r/EAAAAC0lEQVQIHWNgAAIAAAUAAY27m/MAAAAASUVORK5CYII=" data-src="https://cors.mhuig.top/?r=https://juejin.cn&url=https://p6-xtjj-sign.byteimg.com/tos-cn-i-73owjymdk6/41f99affce1440f2a019692900932433~tplv-73owjymdk6-jj-mark-v1:0:0:0:0:5o6Y6YeR5oqA5pyv56S-5Yy6IEAg5L-K5Yqr:q75.awebp?rk3s=f64ab15b&x-expires=1798510967&x-signature=dQkS27S3qZU4XJoDYSsXET1I0%2Bg%3D"></div><span class="title">2026俊劫年总：跳槽、买房、养孩子、转全栈</span></a><a class="item" href="/rss/7b5048de.html" title="Bun 1.5 发布：TypeScript 能编译成原生程序，启动快 4.7 倍"><div class="img"><img class="lazy" src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAABGdBTUEAALGPC/xhBQAAADhlWElmTU0AKgAAAAgAAYdpAAQAAAABAAAAGgAAAAAAAqACAAQAAAABAAAAAaADAAQAAAABAAAAAQAAAADa6r/EAAAAC0lEQVQIHWNgAAIAAAUAAY27m/MAAAAASUVORK5CYII=" data-src="https://cors.mhuig.top/?r=https://juejin.cn&url=https://p6-xtjj-sign.byteimg.com/tos-cn-i-73owjymdk6/30d28742a7ea408fb16046b666acd9f5~tplv-73owjymdk6-jj-mark-v1:0:0:0:0:5o6Y6YeR5oqA5pyv56S-5Yy6IEAg5YmN56uv5LmL6JmO6ZmI6ZqP5piT:q75.awebp?rk3s=f64ab15b&x-expires=1798894207&x-signature=A2VJLRkkuzoX4WDD%2BLYRzUnH9hc%3D"></div><span class="title">Bun 1.5 发布：TypeScript 能编译成原生程序，启动快 4.7 倍</span></a><a class="item" href="/rss/c21d6752.html" title="Kotlin 2.5.0 新特性实战：几个值得关注的语言变化"><div class="img"><img class="lazy" src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAABGdBTUEAALGPC/xhBQAAADhlWElmTU0AKgAAAAgAAYdpAAQAAAABAAAAGgAAAAAAAqACAAQAAAABAAAAAaADAAQAAAABAAAAAQAAAADa6r/EAAAAC0lEQVQIHWNgAAIAAAUAAY27m/MAAAAASUVORK5CYII=" data-src="https://picsum.photos/400/300?random=7021"></div><span class="title">Kotlin 2.5.0 新特性实战：几个值得关注的语言变化</span></a><a class="item" href="/rss/c32b904b.html" title="Linux服务器文件权限正常却无法访问怎么办？ACL与挂载参数排查"><div class="img"><img class="lazy" src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAABGdBTUEAALGPC/xhBQAAADhlWElmTU0AKgAAAAgAAYdpAAQAAAABAAAAGgAAAAAAAqACAAQAAAABAAAAAaADAAQAAAABAAAAAQAAAADa6r/EAAAAC0lEQVQIHWNgAAIAAAUAAY27m/MAAAAASUVORK5CYII=" data-src="https://picsum.photos/400/300?random=6299"></div><span class="title">Linux服务器文件权限正常却无法访问怎么办？ACL与挂载参数排查</span></a><a class="item" href="/rss/52e5579a.html" title="Node.js正在逐步取代Go"><div class="img"><img class="lazy" src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAABGdBTUEAALGPC/xhBQAAADhlWElmTU0AKgAAAAgAAYdpAAQAAAABAAAAGgAAAAAAAqACAAQAAAABAAAAAaADAAQAAAABAAAAAQAAAADa6r/EAAAAC0lEQVQIHWNgAAIAAAUAAY27m/MAAAAASUVORK5CYII=" data-src="https://picsum.photos/400/300?random=9037"></div><span class="title">Node.js正在逐步取代Go</span></a><a class="item" href="/rss/4abdb5ac.html" title="Rattle 与 MoonBit，谁才是 Rust 的替代者？"><div class="img"><img class="lazy" src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAABGdBTUEAALGPC/xhBQAAADhlWElmTU0AKgAAAAgAAYdpAAQAAAABAAAAGgAAAAAAAqACAAQAAAABAAAAAaADAAQAAAABAAAAAQAAAADa6r/EAAAAC0lEQVQIHWNgAAIAAAUAAY27m/MAAAAASUVORK5CYII=" data-src="https://cors.mhuig.top/?r=https://juejin.cn&url=https://p3-xtjj-sign.byteimg.com/tos-cn-i-73owjymdk6/9a3dc75c6f6d4eed8a95a96506699efc~tplv-73owjymdk6-jj-mark-v1:0:0:0:0:5o6Y6YeR5oqA5pyv56S-5Yy6IEAg5YmN56uv5LmL6JmO6ZmI6ZqP5piT:q75.awebp?rk3s=f64ab15b&x-expires=1798526094&x-signature=enwZdGUuRIXv6JSevUAkPjwczwM%3D"></div><span class="title">Rattle 与 MoonBit，谁才是 Rust 的替代者？</span></a><a class="item" href="/rss/4450d9a9.html" title="Python 异常栈别再乱打！Traceback 实战避坑指南"><div class="img"><img class="lazy" src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAABGdBTUEAALGPC/xhBQAAADhlWElmTU0AKgAAAAgAAYdpAAQAAAABAAAAGgAAAAAAAqACAAQAAAABAAAAAaADAAQAAAABAAAAAQAAAADa6r/EAAAAC0lEQVQIHWNgAAIAAAUAAY27m/MAAAAASUVORK5CYII=" data-src="https://picsum.photos/400/300?random=6757"></div><span class="title">Python 异常栈别再乱打！Traceback 实战避坑指南</span></a><a class="item" href="/rss/c84f944f.html" title="TypeScript 7.1 支持 .vue、.sql、.toml 文件的类型检查和跳转"><div class="img"><img class="lazy" src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAABGdBTUEAALGPC/xhBQAAADhlWElmTU0AKgAAAAgAAYdpAAQAAAABAAAAGgAAAAAAAqACAAQAAAABAAAAAaADAAQAAAABAAAAAQAAAADa6r/EAAAAC0lEQVQIHWNgAAIAAAUAAY27m/MAAAAASUVORK5CYII=" data-src="https://cors.mhuig.top/?r=https://juejin.cn&url=https://p6-xtjj-sign.byteimg.com/tos-cn-i-73owjymdk6/fe88c446a5384a3285b169a7176d2f35~tplv-73owjymdk6-jj-mark-v1:0:0:0:0:5o6Y6YeR5oqA5pyv56S-5Yy6IEAg5YmN56uv5LmL6JmO6ZmI6ZqP5piT:q75.awebp?rk3s=f64ab15b&x-expires=1798532132&x-signature=D1HBlL96CXoZClOygEtjkKzpUnw%3D"></div><span class="title">TypeScript 7.1 支持 .vue、.sql、.toml 文件的类型检查和跳转</span></a><a class="item" href="/rss/d4745aa2.html" title="【年度特别活动】AI 记录了我的 2026"><div class="img"><img class="lazy" src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAABGdBTUEAALGPC/xhBQAAADhlWElmTU0AKgAAAAgAAYdpAAQAAAABAAAAGgAAAAAAAqACAAQAAAABAAAAAaADAAQAAAABAAAAAQAAAADa6r/EAAAAC0lEQVQIHWNgAAIAAAUAAY27m/MAAAAASUVORK5CYII=" data-src="https://cors.mhuig.top/?r=https://juejin.cn&url=https://p6-xtjj-sign.byteimg.com/tos-cn-i-73owjymdk6/5607df51bdd141e395f133e400f857e3~tplv-73owjymdk6-jj-mark-v1:0:0:0:0:5o6Y6YeR5oqA5pyv56S-5Yy6IEAg5o6Y6YeR6YWx:q75.awebp?rk3s=f64ab15b&x-expires=1798805037&x-signature=61d3Xtrgni5tiwfC3HKapLn2Enk%3D"></div><span class="title">【年度特别活动】AI 记录了我的 2026</span></a><a class="item" href="/rss/9bc8af8b.html" title="三年同事，一场离别，以及一份小小的礼物"><div class="img"><img class="lazy" src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAABGdBTUEAALGPC/xhBQAAADhlWElmTU0AKgAAAAgAAYdpAAQAAAABAAAAGgAAAAAAAqACAAQAAAABAAAAAaADAAQAAAABAAAAAQAAAADa6r/EAAAAC0lEQVQIHWNgAAIAAAUAAY27m/MAAAAASUVORK5CYII=" data-src="https://picsum.photos/400/300?random=9187"></div><span class="title">三年同事，一场离别，以及一份小小的礼物</span></a><a class="item" href="/rss/3e87a544.html" title="国产编程语言 MoonBit 融资 7000 万，AI 时代为什么还需要新的编程语言？"><div class="img"><img class="lazy" src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAABGdBTUEAALGPC/xhBQAAADhlWElmTU0AKgAAAAgAAYdpAAQAAAABAAAAGgAAAAAAAqACAAQAAAABAAAAAaADAAQAAAABAAAAAQAAAADa6r/EAAAAC0lEQVQIHWNgAAIAAAUAAY27m/MAAAAASUVORK5CYII=" data-src="https://cors.mhuig.top/?r=https://juejin.cn&url=https://p9-xtjj-sign.byteimg.com/tos-cn-i-73owjymdk6/6066661038a94e1ca204bcf5d2a6b85b~tplv-73owjymdk6-jj-mark-v1:0:0:0:0:5o6Y6YeR5oqA5pyv56S-5Yy6IEAg5YmN56uv5LmL6JmO6ZmI6ZqP5piT:q75.awebp?rk3s=f64ab15b&x-expires=1798682459&x-signature=A6%2FeXGFQYJTBKxfwv47zTifTWdE%3D"></div><span class="title">国产编程语言 MoonBit 融资 7000 万，AI 时代为什么还需要新的编程语言？</span></a><a class="item" href="/rss/6b02d089.html" title="用 AI 写歌、做游戏：一个普通创作者的「个人媒体」实践"><div class="img"><img class="lazy" src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAABGdBTUEAALGPC/xhBQAAADhlWElmTU0AKgAAAAgAAYdpAAQAAAABAAAAGgAAAAAAAqACAAQAAAABAAAAAaADAAQAAAABAAAAAQAAAADa6r/EAAAAC0lEQVQIHWNgAAIAAAUAAY27m/MAAAAASUVORK5CYII=" data-src="https://cors.mhuig.top/?r=https://juejin.cn&url=https://p6-xtjj-sign.byteimg.com/tos-cn-i-73owjymdk6/fe74472c85504a0a81344f15b6c17c3d~tplv-73owjymdk6-jj-mark-v1:0:0:0:0:5o6Y6YeR5oqA5pyv56S-5Yy6IEAgQmFpaGFpX0lEUA==:q75.awebp?rk3s=f64ab15b&x-expires=1798597306&x-signature=b%2FP6spCLhAZpLKPKSN4jfREI9II%3D"></div><span class="title">用 AI 写歌、做游戏：一个普通创作者的「个人媒体」实践</span></a><a class="item" href="/rss/28f3d4e7.html" title="看完 Manus 团队北大分享：记录几个关于 Agent 架构与产品设计的思考"><div class="img"><img class="lazy" src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAABGdBTUEAALGPC/xhBQAAADhlWElmTU0AKgAAAAgAAYdpAAQAAAABAAAAGgAAAAAAAqACAAQAAAABAAAAAaADAAQAAAABAAAAAQAAAADa6r/EAAAAC0lEQVQIHWNgAAIAAAUAAY27m/MAAAAASUVORK5CYII=" data-src="https://cors.mhuig.top/?r=https://juejin.cn&url=https://p9-xtjj-sign.byteimg.com/tos-cn-i-73owjymdk6/f10e67b5bb574d31b072a28b8efc7395~tplv-73owjymdk6-jj-mark-v1:0:0:0:0:5o6Y6YeR5oqA5pyv56S-5Yy6IEAgdGVjaF96amY=:q75.awebp?rk3s=f64ab15b&x-expires=1798909690&x-signature=L1iKrKYBzQ7prMiYy7T3ImYwQMg%3D"></div><span class="title">看完 Manus 团队北大分享：记录几个关于 Agent 架构与产品设计的思考</span></a><a class="item" href="/rss/4f3a5f96.html" title="从手机到车机、单片机：整理了 461 个开发项目后，我重新理解了跨平台"><div class="img"><img class="lazy" src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAABGdBTUEAALGPC/xhBQAAADhlWElmTU0AKgAAAAgAAYdpAAQAAAABAAAAGgAAAAAAAqACAAQAAAABAAAAAaADAAQAAAABAAAAAQAAAADa6r/EAAAAC0lEQVQIHWNgAAIAAAUAAY27m/MAAAAASUVORK5CYII=" data-src="https://picsum.photos/400/300?random=4612"></div><span class="title">从手机到车机、单片机：整理了 461 个开发项目后，我重新理解了跨平台</span></a></div></section></div>
+
+
+
+
+
+      
+<footer class="page-footer reveal fs12"><hr><div class="sitemap"><div class="sitemap-group"><span class="fs14">RSS</span><a href="/">近期</a><a href="/categories/">分类</a><a href="/tags/">标签</a><a href="/archives/">归档</a></div><div class="sitemap-group"><span class="fs14">Support</span><a target="_blank" rel="noopener" href="https://blog.mhuig.top/">博客</a><a target="_blank" rel="noopener" href="https://ssl.mhuig.top/">SSL Status</a><a target="_blank" rel="external nofollow noopener noreferrer" href="https://mhuig.instatus.com/">Status Monitors</a></div><div class="sitemap-group"><span class="fs14">社交</span><a target="_blank" rel="noopener" href="https://blog.mhuig.top/pages/friends/">友链</a><a target="_blank" rel="noopener" href="https://blog.mhuig.top/pages/about/">留言板</a></div><div class="sitemap-group"><span class="fs14">更多</span><a target="_blank" rel="noopener" href="https://mhuig.top/">关于我</a><a target="_blank" rel="external nofollow noopener noreferrer" href="https://github.com/MHuiG">GitHub</a><a href="/contact/">Contact</a><a href="/privacy-policy/">隐私政策</a></div></div><div class="text"><p>本站由 <a target="_blank" rel="noopener" href="https://mhuig.top/">MHuiG</a> 使用 <a target="_blank" rel="external nofollow noopener noreferrer" href="https://github.com/xaoxuu/hexo-theme-stellar">Stellar</a> 主题创建，您可以在 <a target="_blank" rel="external nofollow noopener noreferrer" href="https://github.com/MHG-LAB/RSSBOX">GitHub</a> 找到本站源码<br>本博客所有文章除特别声明外，均采用 <a target="_blank" rel="external nofollow noopener noreferrer" href="https://github.com/me-shaon/GLWTPL/blob/master/translations/LICENSE_zh-CN">GLWT（Good Luck With That，祝你好运）公共许可证</a> 许可协议，转载请注明出处。</p>
+</div></footer>
+
+      <div class="float-panel mobile-only blur" style="display:none">
+  <button type="button" class="sidebar-toggle mobile" onclick="sidebar.toggle()">
+    <svg class="icon" style="width: 1em; height: 1em;vertical-align: middle;fill: currentColor;overflow: hidden;" viewbox="0 0 1024 1024" version="1.1" xmlns="http://www.w3.org/2000/svg" p-id="15301"><path d="M566.407 808.3c26.9-0.1 49.3-20.8 51.6-47.6-1.9-27.7-23.9-49.7-51.6-51.6h-412.6c-28.2-1.4-52.6 19.5-55.5 47.6 2.3 26.8 24.6 47.5 51.6 47.6h416.5v4z m309.3-249.9c26.9-0.1 49.3-20.8 51.6-47.6-2.2-26.8-24.6-47.5-51.6-47.6h-721.9c-27.7-2.8-52.5 17.4-55.3 45.1-0.1 0.8-0.1 1.7-0.2 2.5 0.9 27.2 23.6 48.5 50.7 47.6H875.707z m-103.1-245.9c26.9-0.1 49.3-20.8 51.6-47.6-0.4-28.3-23.2-51.1-51.5-51.6h-618.9c-29.5-1.1-54.3 21.9-55.5 51.4v0.2c1.4 27.8 25.2 49.2 53 47.8 0.8 0 1.7-0.1 2.5-0.2h618.8z" p-id="15302"/><path d="M566.407 808.3c26.9-0.1 49.3-20.8 51.6-47.6-1.9-27.7-23.9-49.7-51.6-51.6h-412.6c-28.2-1.4-52.6 19.5-55.5 47.6 1.9 27.7 23.9 49.7 51.6 51.6h416.5z m309.3-249.9c26.9-0.1 49.3-20.8 51.6-47.6-2.2-26.8-24.6-47.5-51.6-47.6h-721.9c-27.7-2.8-52.5 17.4-55.3 45.1-0.1 0.8-0.1 1.7-0.2 2.5 0.9 27.2 23.6 48.5 50.7 47.6H875.707z m-103.1-245.9c26.9-0.1 49.3-20.8 51.6-47.6-0.4-28.3-23.2-51.1-51.5-51.6h-618.9c-29.5-1.1-54.3 21.9-55.5 51.4v0.2c1.4 27.8 25.2 49.2 53 47.8 0.8 0 1.7-0.1 2.5-0.2h618.8z" p-id="15303"/></svg>
+  </button>
+</div>
+
+    </div>
+  </div>
+  <div class="scripts">
+    <script type="text/javascript">
+  stellar = {
+    // 懒加载 css https://github.com/filamentgroup/loadCSS
+    loadCSS: (href, before, media, attributes) => {
+      var doc = window.document;
+      var ss = doc.createElement("link");
+      var ref;
+      if (before) {
+        ref = before;
+      } else {
+        var refs = (doc.body || doc.getElementsByTagName("head")[0]).childNodes;
+        ref = refs[refs.length - 1];
+      }
+      var sheets = doc.styleSheets;
+      if (attributes) {
+        for (var attributeName in attributes) {
+          if (attributes.hasOwnProperty(attributeName)) {
+            ss.setAttribute(attributeName, attributes[attributeName]);
+          }
+        }
+      }
+      ss.rel = "stylesheet";
+      ss.href = href;
+      ss.media = "only x";
+      function ready(cb) {
+        if (doc.body) {
+          return cb();
+        }
+        setTimeout(function () {
+          ready(cb);
+        });
+      }
+      ready(function () {
+        ref.parentNode.insertBefore(ss, before ? ref : ref.nextSibling);
+      });
+      var onloadcssdefined = function (cb) {
+        var resolvedHref = ss.href;
+        var i = sheets.length;
+        while (i--) {
+          if (sheets[i].href === resolvedHref) {
+            return cb();
+          }
+        }
+        setTimeout(function () {
+          onloadcssdefined(cb);
+        });
+      };
+      function loadCB() {
+        if (ss.addEventListener) {
+          ss.removeEventListener("load", loadCB);
+        }
+        ss.media = media || "all";
+      }
+      if (ss.addEventListener) {
+        ss.addEventListener("load", loadCB);
+      }
+      ss.onloadcssdefined = onloadcssdefined;
+      onloadcssdefined(loadCB);
+      return ss;
+    },
+
+    // 从 butterfly 和 volantis 获得灵感
+    loadScript: (src, opt) => new Promise((resolve, reject) => {
+      var script = document.createElement('script');
+      script.src = src;
+      if (opt) {
+        for (let key of Object.keys(opt)) {
+          script[key] = opt[key]
+        }
+      } else {
+        // 默认异步，如果需要同步，第二个参数传入 {} 即可
+        script.async = true
+      }
+      script.onerror = reject
+      script.onload = script.onreadystatechange = function() {
+        const loadState = this.readyState
+        if (loadState && loadState !== 'loaded' && loadState !== 'complete') return
+        script.onload = script.onreadystatechange = null
+        resolve()
+      }
+      document.head.appendChild(script)
+    }),
+
+    // https://github.com/jerryc127/hexo-theme-butterfly
+    jQuery: (fn) => {
+      if (typeof jQuery === 'undefined') {
+        stellar.loadScript(stellar.plugins.jQuery).then(fn)
+      } else {
+        fn()
+      }
+    }
+  };
+  stellar.github = 'https://github.com/xaoxuu/hexo-theme-stellar/tree/1.9.0';
+  stellar.config = {
+    date_suffix: {
+      just: '刚刚',
+      min: '分钟前',
+      hour: '小时前',
+      day: '天前',
+      month: '个月前',
+    },
+  };
+
+  // required plugins (only load if needs)
+  stellar.plugins = {
+    jQuery: 'https://static.mhuig.top/npm/jquery@3.5.1/dist/jquery.min.js',
+    sitesjs: '/js/plugins/sites.js',
+    friendsjs: '/js/plugins/friends.js',
+  };
+
+  // optional plugins
+  if ('true' == 'true') {
+    stellar.plugins.lazyload = Object.assign({"enable":true,"js":"https://static.mhuig.top/npm/vanilla-lazyload@17.3.1/dist/lazyload.min.js","transition":"blur"});
+  }
+  if ('true' == 'true') {
+    stellar.plugins.swiper = Object.assign({"enable":true,"css":"https://unpkg.com/swiper@6/swiper-bundle.min.css","js":"https://unpkg.com/swiper@6/swiper-bundle.min.js"});
+  }
+  if ('' == 'true') {
+    stellar.plugins.scrollreveal = Object.assign({"enable":null,"js":"https://static.mhuig.top/npm/scrollreveal@4.0.9/dist/scrollreveal.min.js","distance":"8px","duration":500,"interval":100,"scale":1});
+  }
+  if ('true' == 'true') {
+    stellar.plugins.preload = Object.assign({"enable":true,"service":"flying_pages","instant_page":"https://static.mhuig.top/gh/volantis-x/cdn-volantis@4.1.2/js/instant_page.js","flying_pages":"https://static.mhuig.top/gh/gijo-varghese/flying-pages@2.1.2/flying-pages.min.js"});
+  }
+  if ('true' == 'true') {
+    stellar.plugins.fancybox = Object.assign({"enable":true,"js":"https://static.mhuig.top/npm/@fancyapps/ui@4.0/dist/fancybox.umd.js","css":"https://static.mhuig.top/npm/@fancyapps/ui@4.0/dist/fancybox.css","selector":".swiper-slide img,article.content img"});
+  }
+  if ('false' == 'true') {
+    stellar.plugins.heti = Object.assign({"enable":false,"css":"https://unpkg.com/heti/umd/heti.min.css","js":"https://unpkg.com/heti/umd/heti-addon.min.js"});
+  }
+</script>
+
+<!-- required -->
+
+  
+<script src="/js/main.js" async></script>
+
+
+
+<!-- optional -->
+
+
+
+<!-- inject -->
+
+
+  </div>
+</body>
+</html>
