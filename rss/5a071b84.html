@@ -1,0 +1,333 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+
+<head>
+  <meta name="generator" content="Hexo 6.3.0">
+  <meta charset="utf-8">
+  
+
+  <meta http-equiv="x-dns-prefetch-control" content="on">
+  <link rel="dns-prefetch" href="https://fastly.jsdelivr.net">
+  <link rel="preconnect" href="https://fastly.jsdelivr.net" crossorigin>
+  <link rel="dns-prefetch" href="//unpkg.com">
+
+  <meta name="renderer" content="webkit">
+  <meta name="force-rendering" content="webkit">
+  <meta http-equiv="X-UA-Compatible" content="IE=Edge,chrome=1">
+  <meta name="HandheldFriendly" content="True">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
+  <meta name="theme-color" content="#f8f8f8">
+  <title>Re-Architecting GitHub’s DNS: Building a Simpler, More Resilient Stack - RSSBOX</title>
+
+  
+    <meta name="description" content="When an internal DNS lookup failed at GitHub, identifying the root cause wasn&#39;t always straightforward. A problem in the resolver, authoritative DNS server, or record synchronization system could pro">
+<meta property="og:type" content="article">
+<meta property="og:title" content="Re-Architecting GitHub’s DNS: Building a Simpler, More Resilient Stack">
+<meta property="og:url" content="https://rssbox.mhuig.top/rss/5a071b84.html">
+<meta property="og:site_name" content="RSSBOX">
+<meta property="og:description" content="When an internal DNS lookup failed at GitHub, identifying the root cause wasn&#39;t always straightforward. A problem in the resolver, authoritative DNS server, or record synchronization system could pro">
+<meta property="og:locale" content="zh_CN">
+<meta property="og:image" content="https://cors.mhuig.top/?r=https://blog.github.com&url=https://blog.github.com/media/blog/re-architecting-githubs-dns-building-a-simpler-more-resilient-stack/legacy-dns.png">
+<meta property="og:image" content="https://cors.mhuig.top/?r=https://blog.github.com&url=https://blog.github.com/media/blog/re-architecting-githubs-dns-building-a-simpler-more-resilient-stack/excelsior.png">
+<meta property="og:image" content="https://cors.mhuig.top/?r=https://blog.github.com&url=https://blog.github.com/media/blog/re-architecting-githubs-dns-building-a-simpler-more-resilient-stack/shadowing-traffic.png">
+<meta property="og:image" content="https://cors.mhuig.top/?r=https://blog.github.com&url=https://blog.github.com/media/blog/re-architecting-githubs-dns-building-a-simpler-more-resilient-stack/dns-tap-metrics.png">
+<meta property="og:image" content="https://cors.mhuig.top/?r=https://blog.github.com&url=https://blog.github.com/media/blog/re-architecting-githubs-dns-building-a-simpler-more-resilient-stack/propagation-speed.png">
+<meta property="og:image" content="https://cors.mhuig.top/?r=https://blog.github.com&url=https://blog.github.com/media/blog/re-architecting-githubs-dns-building-a-simpler-more-resilient-stack/client-flow.png">
+<meta property="article:published_time" content="2026-12-28T08:00:00.000Z">
+<meta property="article:modified_time" content="2026-12-28T08:00:00.000Z">
+<meta property="article:author" content="MHuiG">
+<meta property="article:tag" content="These Blogs">
+<meta property="article:tag" content="Github">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:image" content="https://cors.mhuig.top/?r=https://blog.github.com&url=https://blog.github.com/media/blog/re-architecting-githubs-dns-building-a-simpler-more-resilient-stack/legacy-dns.png">
+  
+  
+
+  <!-- feed -->
+  
+    <link rel="alternate" href="/atom.xml" title="RSSBOX" type="application/atom+xml">
+  
+
+  
+    
+<link rel="stylesheet" href="/css/main.css">
+
+  
+
+  
+
+  
+
+  
+
+
+  
+</head>
+
+<body>
+  
+
+
+
+
+  <div class="l_body" id="start">
+    <aside class="l_left" layout="post">
+    
+
+
+<header class="header">
+
+<div class="logo-wrap"><a class="avatar" target="_blank" rel="noopener" href="https://mhuig.top/"><div class="bg" style="opacity:0;background-image:url(https://static.mhuig.top/gh/cdn-x/placeholder@1.0.2/avatar/round/rainbow64@3x.webp);"></div><img no-lazy class="avatar" src="/avatar.png" onerror="javascript:this.classList.add('error');this.src='https://static.mhuig.top/gh/cdn-x/placeholder@1.0.1/image/2659360.svg';"></a><a class="title" href="/"><div class="main">RSSBOX</div><div class="sub normal cap">MHuiGのRSS订阅</div><div class="sub hover cap" style="opacity:0">rssbox.mhuig.top</div></a></div>
+<nav class="menu dis-select"><a class="nav-item active" href="/">RSS</a><a class="nav-item" target="_blank" rel="noopener" href="https://blog.mhuig.top/">博客</a><a class="nav-item" target="_blank" rel="noopener" href="https://mhuig.top/">关于</a></nav></header>
+
+<div class="widgets">
+
+<div class="widget-wrap single" id="toc"><div class="widget-header cap dis-select"><span class="name">本文目录</span></div><div class="widget-body fs14"><div class="doc-tree active"><ol class="toc"><li class="toc-item toc-level-2"><a class="toc-link" href="#initial-problem"><span class="toc-text">Initial problem</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#excelsior"><span class="toc-text">Excelsior</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#validating-excelsior-with-dnstap"><span class="toc-text">Validating Excelsior with dnstap</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#moving-beyond-zone-transfers"><span class="toc-text">Moving beyond zone transfers</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#replicating-powerdns-state-with-lightning-stream"><span class="toc-text">Replicating PowerDNS state with Lightning Stream</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#keeping-the-recursor-in-sync"><span class="toc-text">Keeping the recursor in sync</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#take-this-with-you"><span class="toc-text">Take this with you</span></a></li></ol></div></div></div>
+
+
+</div>
+<footer class="footer dis-select"><div class="social-wrap"><a class="social" href="https://github.com/MHuiG" target="_blank" rel="external nofollow noopener noreferrer"><img class="lazy" src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAABGdBTUEAALGPC/xhBQAAADhlWElmTU0AKgAAAAgAAYdpAAQAAAABAAAAGgAAAAAAAqACAAQAAAABAAAAAaADAAQAAAABAAAAAQAAAADa6r/EAAAAC0lEQVQIHWNgAAIAAAUAAY27m/MAAAAASUVORK5CYII=" data-src="https://static.mhuig.top/gh/cdn-x/placeholder@1.0.3/social/08a41b181ce68.svg"></a><a class="social" href="https://music.163.com/#/user/home?id=63035382" target="_blank" rel="external nofollow noopener noreferrer"><img class="lazy" src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAABGdBTUEAALGPC/xhBQAAADhlWElmTU0AKgAAAAgAAYdpAAQAAAABAAAAGgAAAAAAAqACAAQAAAABAAAAAaADAAQAAAABAAAAAQAAAADa6r/EAAAAC0lEQVQIHWNgAAIAAAUAAY27m/MAAAAASUVORK5CYII=" data-src="https://static.mhuig.top/gh/cdn-x/placeholder@1.0.3/social/3845874.svg"></a><a class="social" href="/contact/" rel="noopener noreferrer"><img class="lazy" src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAABGdBTUEAALGPC/xhBQAAADhlWElmTU0AKgAAAAgAAYdpAAQAAAABAAAAGgAAAAAAAqACAAQAAAABAAAAAaADAAQAAAABAAAAAQAAAADa6r/EAAAAC0lEQVQIHWNgAAIAAAUAAY27m/MAAAAASUVORK5CYII=" data-src="https://static.mhuig.top/gh/cdn-x/placeholder@1.0.3/social/a1b00e20f425d.svg"></a></div></footer>
+
+    </aside>
+    <div class="l_main">
+      
+
+      
+
+
+<div class="bread-nav fs12"><div id="breadcrumb"><a class="cap breadcrumb" href="/">主页</a><span class="sep"></span><a class="cap breadcrumb" href="/">文章</a><span class="sep"></span><a class="cap breadcrumb-link" href="/categories/these-blogs/">These Blogs</a> <span class="sep"></span> <a class="cap breadcrumb-link" href="/categories/these-blogs/github/">Github</a></div><div id="post-meta">发布于&nbsp;<time datetime="2026-12-28T08:00:00.000Z">2026-12-28</time></div></div>
+
+<article class="content md post">
+<h1 class="article-title"><span>Re-Architecting GitHub’s DNS: Building a Simpler, More Resilient Stack</span></h1>
+<div>
+<p>When an internal DNS lookup failed at GitHub, identifying the root cause wasn't always straightforward. A problem in the resolver, authoritative DNS server, or record synchronization system could produce similar symptoms, making troubleshooting difficult and recovery more complicated than it needed to be.</p>
+<p>GitHub's infrastructure has evolved significantly over the years. What began in a small number of bare-metal data centers has expanded into Azure as the platform has grown and its infrastructure needs have become more complex. As our footprint expanded, maintaining a reliable and scalable DNS infrastructure became increasingly important. Our existing DNS architecture, built around multiple independently operated components, introduced operational complexity and dependencies that made failures harder to diagnose and changes more difficult to manage.</p>
+<p>To address these challenges, the Edge Foundation team set out to simplify GitHub's internal DNS architecture. We rebuilt the stack using PowerDNS, consolidating multiple DNS components into a more cohesive platform where each host can serve queries from locally available records. Before routing production traffic to the new stack, we validated its behavior against real production queries, comparing responses and observing performance under realistic workloads.</p>
+<p>In this post, we'll explore the challenges with our legacy DNS architecture, the design decisions and trade-offs behind our new system, Excelsior, and the techniques we used to validate and deploy it safely.</p>
+<h2 id="initial-problem" tabindex="-1"><span id="h-initial-problem"></span><a class="heading-link" target="_blank" rel="external nofollow noopener noreferrer" href="https://blog.github.com/engineering/architecture-optimization/re-architecting-githubs-dns-building-a-simpler-more-resilient-stack/#initial-problem">Initial problem<span aria-hidden="true" class="heading-link-symbol"></span></a></h2>
+<p>The Edge Foundation team operates several critical parts of GitHub’s front door, including DNS, CDN, edge networking, and GitHub Pages. The DNS architecture was fragile because a single lookup could depend on three different DNS systems, each with a distinct responsibility.</p>
+<p><a target="_blank" rel="external nofollow noopener noreferrer" href="https://www.nlnetlabs.nl/projects/unbound/about/">Unbound</a> acted as the recursive resolver and caching layer. It received DNS queries, reused cached answers when possible, and forwarded requests that required authoritative resolution.</p>
+<p><a target="_blank" rel="external nofollow noopener noreferrer" href="https://www.nlnetlabs.nl/projects/nsd/about/">NSD</a> served as the intermediary authoritative nameserver. It answered for configured zones and provided a layer between the resolvers and the hidden primary.</p>
+<p><a target="_blank" rel="external nofollow noopener noreferrer" href="https://www.powerdns.com/">PowerDNS</a> was the hidden primary and source of authoritative DNS data. It held the canonical zone information from which the serving layer obtained updates.</p>
+<p>Public DNS added another layer. We use <a target="_blank" rel="external nofollow noopener noreferrer" href="https://aws.amazon.com/route53/">Amazon Route 53</a> and <a target="_blank" rel="external nofollow noopener noreferrer" href="https://www.ibm.com/products/ns1-connect">NS1</a> as external authoritative providers for internet-facing zones, giving us redundancy outside our own infrastructure. However, each provider had its own API, configuration model, propagation behavior, and monitoring surface. Keeping records synchronized between the two made public DNS changes harder to validate and troubleshoot.</p>
+<p>The challenge was not any one system in isolation, but the handoffs between them. A failed resolution could originate in the cache, the intermediary serving layer, the authoritative source, or the synchronization path connecting them. That made incidents harder to diagnose and recovery more dependent on understanding the behavior and configuration of all three systems.</p>
+<p><img class="lazy" alt="Legacy DNS infra" src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAABGdBTUEAALGPC/xhBQAAADhlWElmTU0AKgAAAAgAAYdpAAQAAAABAAAAGgAAAAAAAqACAAQAAAABAAAAAaADAAQAAAABAAAAAQAAAADa6r/EAAAAC0lEQVQIHWNgAAIAAAUAAY27m/MAAAAASUVORK5CYII=" data-src="https://cors.mhuig.top/?r=https://blog.github.com&url=https://blog.github.com/media/blog/re-architecting-githubs-dns-building-a-simpler-more-resilient-stack/legacy-dns.png"></p>
+<h2 id="excelsior" tabindex="-1"><span id="h-excelsior"></span><a class="heading-link" target="_blank" rel="external nofollow noopener noreferrer" href="https://blog.github.com/engineering/architecture-optimization/re-architecting-githubs-dns-building-a-simpler-more-resilient-stack/#excelsior">Excelsior<span aria-hidden="true" class="heading-link-symbol"></span></a></h2>
+<p>Code-named after the <em>Excelsior</em> class starship, our new internal DNS architecture standardizes the entire stack on <a target="_blank" rel="external nofollow noopener noreferrer" href="https://www.powerdns.com/">PowerDNS</a>. PowerDNS provided every DNS role we needed within one product family; the <a target="_blank" rel="external nofollow noopener noreferrer" href="https://www.powerdns.com/powerdns-recursor">PowerDNS Recursor</a> replaced Unbound for recursive resolution and caching, while the <a target="_blank" rel="external nofollow noopener noreferrer" href="https://doc.powerdns.com/authoritative/index.html">PowerDNS Authoritative Server</a> replaced NSD and the previous authoritative PowerDNS layer.</p>
+<p>This consolidation allowed us to replace three separately operated systems with a single, coherent platform and reduce the required footprint to one machine per deployment. It also gave us access to <a target="_blank" rel="external nofollow noopener noreferrer" href="https://www.powerdns.com/powerdns-dnsdist"><strong>dnsdist</strong></a>, PowerDNS’s DNS-aware traffic-management layer.</p>
+<p><img class="lazy" alt="Excelsior Architecture" src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAABGdBTUEAALGPC/xhBQAAADhlWElmTU0AKgAAAAgAAYdpAAQAAAABAAAAGgAAAAAAAqACAAQAAAABAAAAAaADAAQAAAABAAAAAQAAAADa6r/EAAAAC0lEQVQIHWNgAAIAAAUAAY27m/MAAAAASUVORK5CYII=" data-src="https://cors.mhuig.top/?r=https://blog.github.com&url=https://blog.github.com/media/blog/re-architecting-githubs-dns-building-a-simpler-more-resilient-stack/excelsior.png"></p>
+<h2 id="validating-excelsior-with-dnstap" tabindex="-1"><span id="h-validating-excelsior-with-dnstap"></span><a class="heading-link" target="_blank" rel="external nofollow noopener noreferrer" href="https://blog.github.com/engineering/architecture-optimization/re-architecting-githubs-dns-building-a-simpler-more-resilient-stack/#validating-excelsior-with-dnstap">Validating Excelsior with dnstap<span aria-hidden="true" class="heading-link-symbol"></span></a></h2>
+<p><a target="_blank" rel="external nofollow noopener noreferrer" href="https://dnstap.info/">dnstap</a> was central to how we validated Excelsior. Before moving production traffic, we used its shadowing capability to duplicate real DNS queries and send a copy to the new PowerDNS stack while the existing stack continued to provide the client-facing response. Because the shadow response was never returned to the requester, we could exercise Excelsior with representative production traffic without putting availability at risk.</p>
+<p><img class="lazy" alt="Shadowing" src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAABGdBTUEAALGPC/xhBQAAADhlWElmTU0AKgAAAAgAAYdpAAQAAAABAAAAGgAAAAAAAqACAAQAAAABAAAAAaADAAQAAAABAAAAAQAAAADa6r/EAAAAC0lEQVQIHWNgAAIAAAUAAY27m/MAAAAASUVORK5CYII=" data-src="https://cors.mhuig.top/?r=https://blog.github.com&url=https://blog.github.com/media/blog/re-architecting-githubs-dns-building-a-simpler-more-resilient-stack/shadowing-traffic.png"></p>
+<p>This let us compare the behavior of the old and new paths, identify response differences, and observe latency and resource usage under realistic load. Shadowing gave us evidence that the consolidated stack behaved correctly and could handle production demand before we made it authoritative for live queries. The result was a simpler architecture with fewer handoffs, more consistent observability, and a safer, data-driven path to cutover.</p>
+<p><img class="lazy" alt="Shadowing metrics" src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAABGdBTUEAALGPC/xhBQAAADhlWElmTU0AKgAAAAgAAYdpAAQAAAABAAAAGgAAAAAAAqACAAQAAAABAAAAAaADAAQAAAABAAAAAQAAAADa6r/EAAAAC0lEQVQIHWNgAAIAAAUAAY27m/MAAAAASUVORK5CYII=" data-src="https://cors.mhuig.top/?r=https://blog.github.com&url=https://blog.github.com/media/blog/re-architecting-githubs-dns-building-a-simpler-more-resilient-stack/dns-tap-metrics.png"></p>
+<h2 id="moving-beyond-zone-transfers" tabindex="-1"><span id="h-moving-beyond-zone-transfers"></span><a class="heading-link" target="_blank" rel="external nofollow noopener noreferrer" href="https://blog.github.com/engineering/architecture-optimization/re-architecting-githubs-dns-building-a-simpler-more-resilient-stack/#moving-beyond-zone-transfers">Moving beyond zone transfers<span aria-hidden="true" class="heading-link-symbol"></span></a></h2>
+<p>Traditional DNS replication relies on full or incremental zone transfers—AXFR and IXFR—to copy zone data from a primary authoritative server to its secondaries. We chose not to make zone transfers the foundation of Excelsior because they would preserve the same primary-and-secondary hierarchy we were trying to remove. That model requires transfer permissions, notifications, serial-number coordination, and explicit knowledge of which servers own or consume each zone. It also keeps state distribution tied to the availability and connectivity of designated authoritative hosts. The lack of observability made us fly blind because we had no insight into which zones were up to date.</p>
+<p>Instead, every Excelsior host runs the same authoritative stack and receives the same replicated state. A host does not need to locate a primary or request a transfer before it can serve a zone. This makes each machine independently useful and removes the special-purpose transfer path from normal state synchronization.</p>
+<h2 id="replicating-powerdns-state-with-lightning-stream" tabindex="-1"><span id="h-replicating-powerdns-state-with-lightning-stream"></span><a class="heading-link" target="_blank" rel="external nofollow noopener noreferrer" href="https://blog.github.com/engineering/architecture-optimization/re-architecting-githubs-dns-building-a-simpler-more-resilient-stack/#replicating-powerdns-state-with-lightning-stream">Replicating PowerDNS state with Lightning Stream<span aria-hidden="true" class="heading-link-symbol"></span></a></h2>
+<p>To distribute state across Excelsior hosts, we chose <a target="_blank" rel="external nofollow noopener noreferrer" href="https://github.com/PowerDNS/lightningstream"><strong>Lightning Stream</strong></a>, an open source PowerDNS tool that synchronizes PowerDNS Authoritative LMDB databases through shared object storage. Its multi-writer model allows any instance to publish changes while all instances converge on an eventually consistent global view of DNS data.</p>
+<p><img class="lazy" alt="Average record propagation speed" src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAABGdBTUEAALGPC/xhBQAAADhlWElmTU0AKgAAAAgAAYdpAAQAAAABAAAAGgAAAAAAAqACAAQAAAABAAAAAaADAAQAAAABAAAAAQAAAADa6r/EAAAAC0lEQVQIHWNgAAIAAAUAAY27m/MAAAAASUVORK5CYII=" data-src="https://cors.mhuig.top/?r=https://blog.github.com&url=https://blog.github.com/media/blog/re-architecting-githubs-dns-building-a-simpler-more-resilient-stack/propagation-speed.png"></p>
+<p>The original implementation was built around S3-compatible storage, but Excelsior needed to use Azure Blob Storage. To close that gap, we <a target="_blank" rel="external nofollow noopener noreferrer" href="https://github.com/PowerDNS/simpleblob/pull/114">contributed</a> an Azure backend to <a target="_blank" rel="external nofollow noopener noreferrer" href="https://github.com/PowerDNS/simpleblob"><strong>Simpleblob</strong></a>, the PowerDNS Go library that provides a common interface for object-storage operations. We then integrated that backend into Lightning Stream, enabling it to use Azure Blob Storage without embedding provider-specific storage logic in the synchronization engine.</p>
+<p>With the Azure backend in place, Lightning Stream reads changes from each host’s local LMDB database and stores snapshots in a shared Blob Storage container. Other Excelsior hosts retrieve and merge those snapshots into their own databases. DNSSEC keys and other authoritative state move with the database, so every host can reach the same view without direct server-to-server zone transfers.</p>
+<p>Blob Storage is a durable coordination point, not part of the DNS query path. Each host answers queries from its local database and can continue serving during a temporary storage interruption. Contributing the Azure support upstream also avoided a permanent internal fork and made the same storage option available to other Lightning Stream users.</p>
+<h2 id="keeping-the-recursor-in-sync" tabindex="-1"><span id="h-keeping-the-recursor-in-sync"></span><a class="heading-link" target="_blank" rel="external nofollow noopener noreferrer" href="https://blog.github.com/engineering/architecture-optimization/re-architecting-githubs-dns-building-a-simpler-more-resilient-stack/#keeping-the-recursor-in-sync">Keeping the recursor in sync<span aria-hidden="true" class="heading-link-symbol"></span></a></h2>
+<p>Replicating the authoritative database solves only part of the problem. The recursor must also know which zones are available locally and should be sent to the authoritative service. We built the Zone Updater to manage that relationship explicitly. The service polls the PowerDNS Authoritative REST API, compares the available authoritative zones with the recursor’s current configuration, and detects additions or removals.</p>
+<p>When the zone set changes, the Zone Updater rewrites the <a target="_blank" rel="external nofollow noopener noreferrer" href="https://doc.powerdns.com/recursor/settings.html#forward-zones">recursor’s <em>forward-zones</em></a> configuration so queries for those zones are directed to the local authoritative server. The recursor can then reload the targeted configuration without relying on AXFR or IXFR to discover and copy the zone. Lightning Stream distributes the zone data; the Zone Updater makes that data reachable through the query path. Separating those responsibilities gives us a more observable and controlled synchronization model than using zone transfers for both state movement and server coordination.</p>
+<p>Our full client path can be visualized as such:</p>
+<p><img class="lazy" alt="Client-Flow" src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAABGdBTUEAALGPC/xhBQAAADhlWElmTU0AKgAAAAgAAYdpAAQAAAABAAAAGgAAAAAAAqACAAQAAAABAAAAAaADAAQAAAABAAAAAQAAAADa6r/EAAAAC0lEQVQIHWNgAAIAAAUAAY27m/MAAAAASUVORK5CYII=" data-src="https://cors.mhuig.top/?r=https://blog.github.com&url=https://blog.github.com/media/blog/re-architecting-githubs-dns-building-a-simpler-more-resilient-stack/client-flow.png"></p>
+<h2 id="take-this-with-you" tabindex="-1"><span id="h-take-this-with-you"></span><a class="heading-link" target="_blank" rel="external nofollow noopener noreferrer" href="https://blog.github.com/engineering/architecture-optimization/re-architecting-githubs-dns-building-a-simpler-more-resilient-stack/#take-this-with-you">Take this with you<span aria-hidden="true" class="heading-link-symbol"></span></a></h2>
+<p>Excelsior gives us a simpler and more resilient foundation for internal DNS. By consolidating recursive, authoritative, and traffic-management roles within the PowerDNS ecosystem, we reduced the number of systems and handoffs involved in each query. Moving away from zone transfers removed the operational coupling between primary and secondary servers, while Lightning Stream and Azure Blob Storage gave us a durable, Azure-native way to replicate DNS data. The Zone Updater completes the design by keeping recursor routing aligned with the zones available on each host.</p>
+<p>Together, these changes make the DNS stack easier to deploy, validate, observe, and recover. Each host can serve from local state, updates move through well-defined paths, and fewer specialized components need to be coordinated during routine changes or incidents.</p>
+<div class="ghd-cta" data-container="cta">
+<p><strong>Explore the building blocks.</strong> <a target="_blank" rel="external nofollow noopener noreferrer" href="https://github.com/PowerDNS/pdns">Learn more about PowerDNS</a> and <a target="_blank" rel="external nofollow noopener noreferrer" href="https://github.com/PowerDNS/lightningstream">see how Lightning Stream works</a>.</p>
+</div>
+<p>The post <a target="_blank" rel="external nofollow noopener noreferrer" href="https://blog.github.com/engineering/architecture-optimization/re-architecting-githubs-dns-building-a-simpler-more-resilient-stack/">Re-architecting GitHub’s DNS: Building a simpler, more resilient stack</a> appeared first on <a target="_blank" rel="external nofollow noopener noreferrer" href="https://blog.github.com">The GitHub Blog</a>.</p>
+</div>
+
+<div>
+<div class="tag-plugin link dis-select"><a class="link-card plain" title="Re-architecting GitHub’s DNS: Building a simpler, more resilient stack" href="https://blog.github.com/engineering/architecture-optimization/re-architecting-githubs-dns-building-a-simpler-more-resilient-stack/" target="_blank" rel="external nofollow noopener noreferrer"><div class="left"><span class="title">Re-architecting GitHub’s DNS: Building a simpler, more resilient stack</span><span class="desc fs12">https://blog.github.com/engineering/architecture-optimization/re-architecting-githubs-dns-building-a-simpler-more-resilient-stack/</span></div><div class="right"><div class="lazy img" data-bg="https://static.mhuig.top/gh/cdn-x/placeholder@1.0.1/link/8f277b4ee0ecd.svg"></div></div></a></div>
+</div>
+
+
+
+<div class="article-footer reveal fs14"><section id="license"><div class="header"><span>许可协议</span></div><div class="body"><p>本文采用 <a target="_blank" rel="external nofollow noopener noreferrer" href="https://github.com/me-shaon/GLWTPL/blob/master/translations/LICENSE_zh-CN">GLWT（Good Luck With That，祝你好运）公共许可证</a> 许可协议。</p>
+</div></section></div>
+
+</article>
+
+<div class="related-wrap reveal" id="read-next"><section class="header cap theme"><span>接下来阅读</span></section><section class="body fs14"><a id="next" href="/rss/d7d95a4f.html">当 AI 黑客学会改代码：2026 ERP 攻击潮的语言账<span class="note">较早</span></a><div class="line"></div><a id="prev" href="/rss/b44f22fc.html">Zx-Study: 小学全科学习平台<span class="note">较新</span></a></section></div>
+
+
+<div class="related-wrap reveal" id="related-posts">
+    <section class="header">
+      <div class="title cap theme">您可能感兴趣的文章</div>
+    </section>
+    <section class="body">
+    <div class="related-posts"><a class="item" href="/rss/8dc5966d.html" title="Coding Agents, Automation, and Git Under the Hood: Top Blog Posts of 2026"><div class="img"><img class="lazy" src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAABGdBTUEAALGPC/xhBQAAADhlWElmTU0AKgAAAAgAAYdpAAQAAAABAAAAGgAAAAAAAqACAAQAAAABAAAAAaADAAQAAAABAAAAAQAAAADa6r/EAAAAC0lEQVQIHWNgAAIAAAUAAY27m/MAAAAASUVORK5CYII=" data-src="https://picsum.photos/400/300?random=7351"></div><span class="title">Coding Agents, Automation, and Git Under the Hood: Top Blog Posts of 2026</span></a><a class="item" href="/rss/ce48afd0.html" title="Adding Custom CodeQL Queries to Code Scanning"><div class="img"><img class="lazy" src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAABGdBTUEAALGPC/xhBQAAADhlWElmTU0AKgAAAAgAAYdpAAQAAAABAAAAGgAAAAAAAqACAAQAAAABAAAAAaADAAQAAAABAAAAAQAAAADa6r/EAAAAC0lEQVQIHWNgAAIAAAUAAY27m/MAAAAASUVORK5CYII=" data-src="https://picsum.photos/400/300?random=8481"></div><span class="title">Adding Custom CodeQL Queries to Code Scanning</span></a><a class="item" href="/rss/33778b3f.html" title="Highlights From Git 2.98"><div class="img"><img class="lazy" src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAABGdBTUEAALGPC/xhBQAAADhlWElmTU0AKgAAAAgAAYdpAAQAAAABAAAAGgAAAAAAAqACAAQAAAABAAAAAaADAAQAAAABAAAAAQAAAADa6r/EAAAAC0lEQVQIHWNgAAIAAAUAAY27m/MAAAAASUVORK5CYII=" data-src="https://picsum.photos/400/300?random=603"></div><span class="title">Highlights From Git 2.98</span></a><a class="item" href="/rss/4a0d5110.html" title="How GitHub Copilot Fusion Can Save Energy on Coding Agent Tasks"><div class="img"><img class="lazy" src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAABGdBTUEAALGPC/xhBQAAADhlWElmTU0AKgAAAAgAAYdpAAQAAAABAAAAGgAAAAAAAqACAAQAAAABAAAAAaADAAQAAAABAAAAAQAAAADa6r/EAAAAC0lEQVQIHWNgAAIAAAUAAY27m/MAAAAASUVORK5CYII=" data-src="https://cors.mhuig.top/?r=https://blog.github.com&url=https://blog.github.com/media/blog/how-github-copilot-fusion-can-save-energy-on-coding-agent-tasks/cost-and-energy-per-attempt.png"></div><span class="title">How GitHub Copilot Fusion Can Save Energy on Coding Agent Tasks</span></a><a class="item" href="/rss/422c2819.html" title="How GitHub Copilot Fusion Picks a Model, and Other Questions From GitHub Copilot Day"><div class="img"><img class="lazy" src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAABGdBTUEAALGPC/xhBQAAADhlWElmTU0AKgAAAAgAAYdpAAQAAAABAAAAGgAAAAAAAqACAAQAAAABAAAAAaADAAQAAAABAAAAAQAAAADa6r/EAAAAC0lEQVQIHWNgAAIAAAUAAY27m/MAAAAASUVORK5CYII=" data-src="https://cors.mhuig.top/?r=https://blog.github.com&url=https://i.ytimg.com/vi/BGAVxG5_ybs/hqdefault.jpg"></div><span class="title">How GitHub Copilot Fusion Picks a Model, and Other Questions From GitHub Copilot Day</span></a><a class="item" href="/rss/d4f10fc5.html" title="How to Use Evals to Make GitHub Copilot More Effective"><div class="img"><img class="lazy" src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAABGdBTUEAALGPC/xhBQAAADhlWElmTU0AKgAAAAgAAYdpAAQAAAABAAAAGgAAAAAAAqACAAQAAAABAAAAAaADAAQAAAABAAAAAQAAAADa6r/EAAAAC0lEQVQIHWNgAAIAAAUAAY27m/MAAAAASUVORK5CYII=" data-src="https://picsum.photos/400/300?random=4819"></div><span class="title">How to Use Evals to Make GitHub Copilot More Effective</span></a><a class="item" href="/rss/9b397309.html" title="Niels Provos on Bcrypt, Honeypots, AI Agents, and Imagining How Things Go Wrong"><div class="img"><img class="lazy" src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAABGdBTUEAALGPC/xhBQAAADhlWElmTU0AKgAAAAgAAYdpAAQAAAABAAAAGgAAAAAAAqACAAQAAAABAAAAAaADAAQAAAABAAAAAQAAAADa6r/EAAAAC0lEQVQIHWNgAAIAAAUAAY27m/MAAAAASUVORK5CYII=" data-src="https://picsum.photos/400/300?random=5261"></div><span class="title">Niels Provos on Bcrypt, Honeypots, AI Agents, and Imagining How Things Go Wrong</span></a><a class="item" href="/rss/8d12e3d5.html" title="These Are the Copilot Skills GitHub Employees Use Every Day"><div class="img"><img class="lazy" src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAABGdBTUEAALGPC/xhBQAAADhlWElmTU0AKgAAAAgAAYdpAAQAAAABAAAAGgAAAAAAAqACAAQAAAABAAAAAaADAAQAAAABAAAAAQAAAADa6r/EAAAAC0lEQVQIHWNgAAIAAAUAAY27m/MAAAAASUVORK5CYII=" data-src="https://picsum.photos/400/300?random=870"></div><span class="title">These Are the Copilot Skills GitHub Employees Use Every Day</span></a><a class="item" href="/rss/19b626c5.html" title="What if Your Data Analytics Agent Can Learn in Between Requests?"><div class="img"><img class="lazy" src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAABGdBTUEAALGPC/xhBQAAADhlWElmTU0AKgAAAAgAAYdpAAQAAAABAAAAGgAAAAAAAqACAAQAAAABAAAAAaADAAQAAAABAAAAAQAAAADa6r/EAAAAC0lEQVQIHWNgAAIAAAUAAY27m/MAAAAASUVORK5CYII=" data-src="https://cors.mhuig.top/?r=https://blog.github.com&url=https://blog.github.com/media/blog/qubot-season-two-how-githubs-in-house-analytics-agent-learned-to-dream/nightly-query-library-pipeline.png"></div><span class="title">What if Your Data Analytics Agent Can Learn in Between Requests?</span></a><a class="item" href="/rss/391f0510.html" title="A Year in Milliseconds: 2026 Radar Year in Review"><div class="img"><img class="lazy" src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAABGdBTUEAALGPC/xhBQAAADhlWElmTU0AKgAAAAgAAYdpAAQAAAABAAAAGgAAAAAAAqACAAQAAAABAAAAAaADAAQAAAABAAAAAQAAAADa6r/EAAAAC0lEQVQIHWNgAAIAAAUAAY27m/MAAAAASUVORK5CYII=" data-src="https://picsum.photos/400/300?random=5958"></div><span class="title">A Year in Milliseconds: 2026 Radar Year in Review</span></a><a class="item" href="/rss/d7f1c5d9.html" title="Ahead of the Deadline: How Cloudflare Is Upgrading Your Domain's Cryptography"><div class="img"><img class="lazy" src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAABGdBTUEAALGPC/xhBQAAADhlWElmTU0AKgAAAAgAAYdpAAQAAAABAAAAGgAAAAAAAqACAAQAAAABAAAAAaADAAQAAAABAAAAAQAAAADa6r/EAAAAC0lEQVQIHWNgAAIAAAUAAY27m/MAAAAASUVORK5CYII=" data-src="https://picsum.photos/400/300?random=4658"></div><span class="title">Ahead of the Deadline: How Cloudflare Is Upgrading Your Domain's Cryptography</span></a><a class="item" href="/rss/9fbc5dff.html" title="Beyond Prefill-Decode: Scaling Open-Weight Multimodal LLMs With TEPD Disaggregation"><div class="img"><img class="lazy" src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAABGdBTUEAALGPC/xhBQAAADhlWElmTU0AKgAAAAgAAYdpAAQAAAABAAAAGgAAAAAAAqACAAQAAAABAAAAAaADAAQAAAABAAAAAQAAAADa6r/EAAAAC0lEQVQIHWNgAAIAAAUAAY27m/MAAAAASUVORK5CYII=" data-src="https://picsum.photos/400/300?random=345"></div><span class="title">Beyond Prefill-Decode: Scaling Open-Weight Multimodal LLMs With TEPD Disaggregation</span></a></div></section></div>
+
+
+
+
+
+      
+<footer class="page-footer reveal fs12"><hr><div class="sitemap"><div class="sitemap-group"><span class="fs14">RSS</span><a href="/">近期</a><a href="/categories/">分类</a><a href="/tags/">标签</a><a href="/archives/">归档</a></div><div class="sitemap-group"><span class="fs14">Support</span><a target="_blank" rel="noopener" href="https://blog.mhuig.top/">博客</a><a target="_blank" rel="noopener" href="https://ssl.mhuig.top/">SSL Status</a><a target="_blank" rel="external nofollow noopener noreferrer" href="https://mhuig.instatus.com/">Status Monitors</a></div><div class="sitemap-group"><span class="fs14">社交</span><a target="_blank" rel="noopener" href="https://blog.mhuig.top/pages/friends/">友链</a><a target="_blank" rel="noopener" href="https://blog.mhuig.top/pages/about/">留言板</a></div><div class="sitemap-group"><span class="fs14">更多</span><a target="_blank" rel="noopener" href="https://mhuig.top/">关于我</a><a target="_blank" rel="external nofollow noopener noreferrer" href="https://github.com/MHuiG">GitHub</a><a href="/contact/">Contact</a><a href="/privacy-policy/">隐私政策</a></div></div><div class="text"><p>本站由 <a target="_blank" rel="noopener" href="https://mhuig.top/">MHuiG</a> 使用 <a target="_blank" rel="external nofollow noopener noreferrer" href="https://github.com/xaoxuu/hexo-theme-stellar">Stellar</a> 主题创建，您可以在 <a target="_blank" rel="external nofollow noopener noreferrer" href="https://github.com/MHG-LAB/RSSBOX">GitHub</a> 找到本站源码<br>本博客所有文章除特别声明外，均采用 <a target="_blank" rel="external nofollow noopener noreferrer" href="https://github.com/me-shaon/GLWTPL/blob/master/translations/LICENSE_zh-CN">GLWT（Good Luck With That，祝你好运）公共许可证</a> 许可协议，转载请注明出处。</p>
+</div></footer>
+
+      <div class="float-panel mobile-only blur" style="display:none">
+  <button type="button" class="sidebar-toggle mobile" onclick="sidebar.toggle()">
+    <svg class="icon" style="width: 1em; height: 1em;vertical-align: middle;fill: currentColor;overflow: hidden;" viewbox="0 0 1024 1024" version="1.1" xmlns="http://www.w3.org/2000/svg" p-id="15301"><path d="M566.407 808.3c26.9-0.1 49.3-20.8 51.6-47.6-1.9-27.7-23.9-49.7-51.6-51.6h-412.6c-28.2-1.4-52.6 19.5-55.5 47.6 2.3 26.8 24.6 47.5 51.6 47.6h416.5v4z m309.3-249.9c26.9-0.1 49.3-20.8 51.6-47.6-2.2-26.8-24.6-47.5-51.6-47.6h-721.9c-27.7-2.8-52.5 17.4-55.3 45.1-0.1 0.8-0.1 1.7-0.2 2.5 0.9 27.2 23.6 48.5 50.7 47.6H875.707z m-103.1-245.9c26.9-0.1 49.3-20.8 51.6-47.6-0.4-28.3-23.2-51.1-51.5-51.6h-618.9c-29.5-1.1-54.3 21.9-55.5 51.4v0.2c1.4 27.8 25.2 49.2 53 47.8 0.8 0 1.7-0.1 2.5-0.2h618.8z" p-id="15302"/><path d="M566.407 808.3c26.9-0.1 49.3-20.8 51.6-47.6-1.9-27.7-23.9-49.7-51.6-51.6h-412.6c-28.2-1.4-52.6 19.5-55.5 47.6 1.9 27.7 23.9 49.7 51.6 51.6h416.5z m309.3-249.9c26.9-0.1 49.3-20.8 51.6-47.6-2.2-26.8-24.6-47.5-51.6-47.6h-721.9c-27.7-2.8-52.5 17.4-55.3 45.1-0.1 0.8-0.1 1.7-0.2 2.5 0.9 27.2 23.6 48.5 50.7 47.6H875.707z m-103.1-245.9c26.9-0.1 49.3-20.8 51.6-47.6-0.4-28.3-23.2-51.1-51.5-51.6h-618.9c-29.5-1.1-54.3 21.9-55.5 51.4v0.2c1.4 27.8 25.2 49.2 53 47.8 0.8 0 1.7-0.1 2.5-0.2h618.8z" p-id="15303"/></svg>
+  </button>
+</div>
+
+    </div>
+  </div>
+  <div class="scripts">
+    <script type="text/javascript">
+  stellar = {
+    // 懒加载 css https://github.com/filamentgroup/loadCSS
+    loadCSS: (href, before, media, attributes) => {
+      var doc = window.document;
+      var ss = doc.createElement("link");
+      var ref;
+      if (before) {
+        ref = before;
+      } else {
+        var refs = (doc.body || doc.getElementsByTagName("head")[0]).childNodes;
+        ref = refs[refs.length - 1];
+      }
+      var sheets = doc.styleSheets;
+      if (attributes) {
+        for (var attributeName in attributes) {
+          if (attributes.hasOwnProperty(attributeName)) {
+            ss.setAttribute(attributeName, attributes[attributeName]);
+          }
+        }
+      }
+      ss.rel = "stylesheet";
+      ss.href = href;
+      ss.media = "only x";
+      function ready(cb) {
+        if (doc.body) {
+          return cb();
+        }
+        setTimeout(function () {
+          ready(cb);
+        });
+      }
+      ready(function () {
+        ref.parentNode.insertBefore(ss, before ? ref : ref.nextSibling);
+      });
+      var onloadcssdefined = function (cb) {
+        var resolvedHref = ss.href;
+        var i = sheets.length;
+        while (i--) {
+          if (sheets[i].href === resolvedHref) {
+            return cb();
+          }
+        }
+        setTimeout(function () {
+          onloadcssdefined(cb);
+        });
+      };
+      function loadCB() {
+        if (ss.addEventListener) {
+          ss.removeEventListener("load", loadCB);
+        }
+        ss.media = media || "all";
+      }
+      if (ss.addEventListener) {
+        ss.addEventListener("load", loadCB);
+      }
+      ss.onloadcssdefined = onloadcssdefined;
+      onloadcssdefined(loadCB);
+      return ss;
+    },
+
+    // 从 butterfly 和 volantis 获得灵感
+    loadScript: (src, opt) => new Promise((resolve, reject) => {
+      var script = document.createElement('script');
+      script.src = src;
+      if (opt) {
+        for (let key of Object.keys(opt)) {
+          script[key] = opt[key]
+        }
+      } else {
+        // 默认异步，如果需要同步，第二个参数传入 {} 即可
+        script.async = true
+      }
+      script.onerror = reject
+      script.onload = script.onreadystatechange = function() {
+        const loadState = this.readyState
+        if (loadState && loadState !== 'loaded' && loadState !== 'complete') return
+        script.onload = script.onreadystatechange = null
+        resolve()
+      }
+      document.head.appendChild(script)
+    }),
+
+    // https://github.com/jerryc127/hexo-theme-butterfly
+    jQuery: (fn) => {
+      if (typeof jQuery === 'undefined') {
+        stellar.loadScript(stellar.plugins.jQuery).then(fn)
+      } else {
+        fn()
+      }
+    }
+  };
+  stellar.github = 'https://github.com/xaoxuu/hexo-theme-stellar/tree/1.9.0';
+  stellar.config = {
+    date_suffix: {
+      just: '刚刚',
+      min: '分钟前',
+      hour: '小时前',
+      day: '天前',
+      month: '个月前',
+    },
+  };
+
+  // required plugins (only load if needs)
+  stellar.plugins = {
+    jQuery: 'https://static.mhuig.top/npm/jquery@3.5.1/dist/jquery.min.js',
+    sitesjs: '/js/plugins/sites.js',
+    friendsjs: '/js/plugins/friends.js',
+  };
+
+  // optional plugins
+  if ('true' == 'true') {
+    stellar.plugins.lazyload = Object.assign({"enable":true,"js":"https://static.mhuig.top/npm/vanilla-lazyload@17.3.1/dist/lazyload.min.js","transition":"blur"});
+  }
+  if ('true' == 'true') {
+    stellar.plugins.swiper = Object.assign({"enable":true,"css":"https://unpkg.com/swiper@6/swiper-bundle.min.css","js":"https://unpkg.com/swiper@6/swiper-bundle.min.js"});
+  }
+  if ('' == 'true') {
+    stellar.plugins.scrollreveal = Object.assign({"enable":null,"js":"https://static.mhuig.top/npm/scrollreveal@4.0.9/dist/scrollreveal.min.js","distance":"8px","duration":500,"interval":100,"scale":1});
+  }
+  if ('true' == 'true') {
+    stellar.plugins.preload = Object.assign({"enable":true,"service":"flying_pages","instant_page":"https://static.mhuig.top/gh/volantis-x/cdn-volantis@4.1.2/js/instant_page.js","flying_pages":"https://static.mhuig.top/gh/gijo-varghese/flying-pages@2.1.2/flying-pages.min.js"});
+  }
+  if ('true' == 'true') {
+    stellar.plugins.fancybox = Object.assign({"enable":true,"js":"https://static.mhuig.top/npm/@fancyapps/ui@4.0/dist/fancybox.umd.js","css":"https://static.mhuig.top/npm/@fancyapps/ui@4.0/dist/fancybox.css","selector":".swiper-slide img,article.content img"});
+  }
+  if ('false' == 'true') {
+    stellar.plugins.heti = Object.assign({"enable":false,"css":"https://unpkg.com/heti/umd/heti.min.css","js":"https://unpkg.com/heti/umd/heti-addon.min.js"});
+  }
+</script>
+
+<!-- required -->
+
+  
+<script src="/js/main.js" async></script>
+
+
+
+<!-- optional -->
+
+
+
+<!-- inject -->
+
+
+  </div>
+</body>
+</html>
